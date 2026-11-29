@@ -1,0 +1,21 @@
+version: '3.9'
+
+services:
+  tidesk-postgres18:
+    image: postgres:18-alpine
+    container_name: tidesk_undc_postgres18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: tidesk_undc
+      POSTGRES_USER: tidesk_app
+      POSTGRES_PASSWORD: ${TIDESK_DB_PASSWORD:-CambiarEnProduccion_UNDC_2026!}
+      TZ: America/Lima
+    ports:
+      - "5432:5432"
+    volumes:
+      - tidesk_pg18_data:/var/lib/postgresql/data
+      - ./database/01_schema_postgresql18.sql:/docker-entrypoint-initdb.d/01_schema_postgresql18.sql:ro
+      - ./database/02_seed_institutional_undc.sql:/docker-entrypoint-initdb.d/02_seed_institutional_undc.sql:ro
+
+volumes:
+  tidesk_pg18_data:

@@ -1,0 +1,1732 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TIDESK — Mesa de Ayuda Universitaria | Universidad Nacional de Cañete (UNDC)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <!-- GOOGLE IDENTITY SERVICES (GIS SDK OFICIAL) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    :root {
+      --undc-blue: #06285C;
+      --undc-blue-deep: #001C45;
+      --undc-yellow: #FFD21E;
+      --undc-bg: #F4F7FB;
+      --undc-white: #FFFFFF;
+      --undc-action-blue: #1769E0;
+      --undc-green: #009B60;
+      --undc-orange: #FF9F00;
+      --undc-red: #EF233C;
+      --undc-border: #E2E8F0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      background-color: var(--undc-bg);
+      color: #0F172A;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .hidden { display: none !important; }
+
+    /* LOGIN SPLIT */
+    .login-split { display: grid; grid-template-columns: 46% 54%; min-height: 100vh; }
+    .login-left {
+      background: linear-gradient(155deg, #06285C 0%, #001C45 100%);
+      color: #FFFFFF;
+      padding: 48px 56px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .brand-header { display: flex; align-items: center; gap: 16px; }
+    .brand-header .tidesk-title { font-size: 30px; font-weight: 900; letter-spacing: 0.04em; color: #FFFFFF; }
+    .brand-header .tidesk-sub { font-size: 12px; font-weight: 700; color: #FFD21E; text-transform: uppercase; letter-spacing: 0.07em; }
+    .brand-header .tidesk-uni { font-size: 13px; color: rgba(255,255,255,0.85); }
+    .login-hero h1 { font-size: 35px; font-weight: 800; line-height: 1.18; margin-bottom: 18px; max-width: 470px; }
+    .login-hero h1 span { color: #FFD21E; }
+    .login-hero p { font-size: 15px; color: rgba(255,255,255,0.86); max-width: 460px; line-height: 1.65; margin-bottom: 28px; }
+    .feature-badges { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 470px; }
+    .feature-badge-card {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-left: 4px solid #FFD21E;
+      border-radius: 10px;
+      padding: 13px 15px;
+    }
+    .feature-badge-card strong { display: block; color: #FFD21E; font-size: 13px; margin-bottom: 3px; }
+    .feature-badge-card span { font-size: 12px; color: rgba(255,255,255,0.82); }
+    .login-footer {
+      border-top: 1px solid rgba(255,255,255,0.14);
+      padding-top: 16px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: rgba(255,255,255,0.75);
+    }
+    .login-right { background-color: #F4F7FB; display: flex; align-items: center; justify-content: center; padding: 40px; }
+    .login-card {
+      background: #FFFFFF;
+      width: 100%;
+      max-width: 440px;
+      border-radius: 16px;
+      border: 1px solid #E2E8F0;
+      box-shadow: 0 14px 34px rgba(6, 40, 92, 0.08);
+      padding: 38px 36px;
+    }
+    .login-card h2 { font-size: 24px; font-weight: 800; color: #001C45; margin-bottom: 6px; }
+    .login-card p.sub { color: #475569; font-size: 13.5px; margin-bottom: 22px; }
+
+    /* SHELL & SIDEBAR */
+    .shell { display: grid; grid-template-columns: 262px 1fr; min-height: 100vh; }
+    .sidebar {
+      background: linear-gradient(180deg, #06285C 0%, #001C45 100%);
+      color: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      position: sticky;
+      top: 0;
+    }
+    .sidebar-head {
+      padding: 20px 20px 18px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 1px solid rgba(255,255,255,0.12);
+    }
+    .sidebar-head .name { font-size: 21px; font-weight: 900; letter-spacing: 0.04em; color: #FFFFFF; display: block; line-height: 1.1; }
+    .sidebar-head .role-sub { font-size: 11px; font-weight: 700; color: #FFD21E; text-transform: uppercase; }
+    .sidebar-menu { padding: 16px 12px; flex: 1; overflow-y: auto; }
+    .menu-section { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: rgba(255,255,255,0.55); padding: 12px 12px 6px; }
+    .menu-divider { height: 1px; background: rgba(255,255,255,0.12); margin: 10px 8px; }
+    .menu-btn {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: none;
+      background: transparent;
+      color: rgba(255,255,255,0.9);
+      font-size: 13.5px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      margin-bottom: 4px;
+      transition: all 0.15s;
+    }
+    .menu-btn:hover { background: rgba(255,255,255,0.1); }
+    .menu-btn.active {
+      background-color: #FFD21E;
+      color: #001C45;
+      font-weight: 800;
+      box-shadow: 0 4px 12px rgba(255, 210, 30, 0.25);
+    }
+    .sidebar-foot { padding: 14px 18px; border-top: 1px solid rgba(255,255,255,0.12); font-size: 11.5px; color: rgba(255,255,255,0.75); }
+
+    .main-area { display: flex; flex-direction: column; background: #F4F7FB; min-width: 0; }
+    .topbar {
+      height: 66px;
+      background: #FFFFFF;
+      border-bottom: 1px solid #E2E8F0;
+      padding: 0 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 12px; }
+    .uni-pill { background: #EBF2FF; color: #06285C; font-weight: 800; font-size: 11.5px; padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(6,40,92,0.15); }
+    .module-heading { font-size: 17px; font-weight: 800; color: #001C45; }
+    .topbar-right { display: flex; align-items: center; gap: 16px; }
+    .profile-box { display: flex; align-items: center; gap: 10px; background: #F4F7FB; border: 1px solid #E2E8F0; padding: 5px 12px; border-radius: 10px; }
+    .avatar-circle { width: 34px; height: 34px; border-radius: 50%; background: #06285C; color: #FFD21E; font-weight: 800; font-size: 12.5px; display: flex; align-items: center; justify-content: center; }
+
+    .workspace-body { padding: 22px 28px 40px; }
+    .welcome-hero {
+      background: linear-gradient(125deg, #06285C 0%, #001C45 100%);
+      color: #FFFFFF;
+      border-radius: 14px;
+      padding: 20px 24px;
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-left: 5px solid #FFD21E;
+      box-shadow: 0 6px 18px rgba(6, 40, 92, 0.1);
+    }
+    .welcome-hero h2 { font-size: 19px; font-weight: 800; margin-bottom: 3px; }
+    .welcome-hero p { font-size: 13px; color: rgba(255,255,255,0.86); }
+
+    .kpi-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 16px; }
+    .kpi-card { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; padding: 16px 18px; box-shadow: 0 2px 6px rgba(15,23,42,0.03); }
+    .kpi-card .lbl { font-size: 12px; font-weight: 700; color: #475569; }
+    .kpi-card .val { font-size: 27px; font-weight: 900; color: #001C45; margin: 6px 0 4px; }
+    .kpi-card .sub { font-size: 11.5px; font-weight: 600; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
+    .card { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; padding: 18px 20px; box-shadow: 0 2px 6px rgba(15,23,42,0.03); margin-bottom: 18px; }
+    .card-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid #E2E8F0; }
+    .card-head h3 { font-size: 15px; font-weight: 800; color: #001C45; }
+
+    .table { width: 100%; border-collapse: collapse; }
+    .table th { text-align: left; font-size: 11px; font-weight: 800; text-transform: uppercase; color: #475569; padding: 10px 12px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0; }
+    .table td { padding: 11px 12px; border-bottom: 1px solid #E2E8F0; font-size: 12.8px; }
+
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 11px; font-weight: 800; }
+    .b-BAJA { background: rgba(23,105,224,0.12); color: #1769E0; }
+    .b-MEDIA { background: rgba(255,210,30,0.3); color: #785600; }
+    .b-ALTA { background: rgba(255,159,0,0.18); color: #B45309; }
+    .b-CRITICA { background: rgba(239,35,60,0.14); color: #EF233C; }
+    .b-RESUELTO, .b-CUMPLIDO { background: rgba(0,155,96,0.15); color: #009B60; }
+    .b-CERRADO { background: #E2E8F0; color: #0F172A; }
+
+    .form-group { margin-bottom: 14px; }
+    .form-label { display: block; font-size: 12.5px; font-weight: 700; color: #001C45; margin-bottom: 5px; }
+    .form-input { width: 100%; padding: 9px 12px; border: 1px solid #CBD5E1; border-radius: 8px; font-size: 13.5px; font-family: inherit; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 700; border: none; cursor: pointer; }
+    .btn-blue { background: #06285C; color: #fff; }
+    .btn-action { background: #1769E0; color: #fff; }
+    .btn-yellow { background: #FFD21E; color: #001C45; }
+    .btn-green { background: #009B60; color: #fff; }
+    .btn-outline { background: #fff; border: 1px solid #CBD5E1; color: #001C45; }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #001C45;
+      color: #FFFFFF;
+      border-left: 5px solid #FFD21E;
+      padding: 14px 20px;
+      border-radius: 10px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+      z-index: 9999;
+      font-weight: 600;
+    }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    .spinner {
+      display: inline-block;
+      width: 15px;
+      height: 15px;
+      border: 2px solid rgba(0,0,0,0.15);
+      border-top-color: #06285C;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      vertical-align: middle;
+    }
+    @media (max-width: 960px) {
+      .login-split, .shell, .kpi-grid-4, .grid-2 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="toast-msg" class="toast hidden"></div>
+
+  <!-- ================= PANTALLA DE LOGIN / REGISTRO ================= -->
+  <section id="screen-auth" class="login-split">
+    <aside class="login-left">
+      <div class="brand-header">
+        <svg width="58" height="66" viewBox="0 0 100 116" fill="none">
+          <path d="M50 4L92 20V54C92 82.5 73.5 103.5 50 112C26.5 103.5 8 82.5 8 54V20L50 4Z" fill="#001C45" stroke="#FFD21E" stroke-width="4.5"/>
+          <path d="M50 13L83 25.5V53C83 76 68.5 93 50 101C31.5 93 17 76 17 53V25.5L50 13Z" fill="#06285C" stroke="#FFD21E" stroke-width="2"/>
+          <circle cx="50" cy="45" r="15" fill="#FFD21E"/>
+          <path d="M32 76C38 69 62 69 68 76" stroke="#FFD21E" stroke-width="4" stroke-linecap="round"/>
+          <text x="50" y="50" text-anchor="middle" fill="#001C45" font-weight="900" font-size="11.5">UNDC</text>
+        </svg>
+        <div>
+          <div class="tidesk-title">TIDESK</div>
+          <div class="tidesk-sub">Mesa de Ayuda Universitaria</div>
+          <div class="tidesk-uni">Universidad Nacional de Cañete</div>
+        </div>
+      </div>
+
+      <div class="login-hero">
+        <h1>Tu mesa de ayuda universitaria, <span>en un solo lugar</span></h1>
+        <p>
+          Plataforma institucional para el registro, clasificación, asignación, atención y cierre
+          trazable de incidencias y requerimientos de soporte tecnológico en la Universidad Nacional de Cañete.
+        </p>
+        <div class="feature-badges">
+          <div class="feature-badge-card">
+            <strong>Seguimiento en Línea</strong>
+            <span>Códigos únicos TID-2026 y estado actualizado</span>
+          </div>
+          <div class="feature-badge-card">
+            <strong>Control de SLA y Auditoría</strong>
+            <span>Tiempos supervisados y trazabilidad institucional</span>
+          </div>
+        </div>
+      </div>
+
+      <footer class="login-footer">
+        <span>Universidad Nacional de Cañete (UNDC) — Perú</span>
+        <span>Zona horaria: America/Lima (DD/MM/AAAA)</span>
+      </footer>
+    </aside>
+
+    <main class="login-right">
+      <div class="login-card">
+        <div id="auth-box-login">
+          <div style="display:flex; align-items:center; gap:12px; margin-bottom:14px;">
+            <svg width="36" height="42" viewBox="0 0 100 116" fill="none">
+              <path d="M50 4L92 20V54C92 82.5 73.5 103.5 50 112C26.5 103.5 8 82.5 8 54V20L50 4Z" fill="#06285C" stroke="#FFD21E" stroke-width="5"/>
+              <circle cx="50" cy="48" r="15" fill="#FFD21E"/>
+              <text x="50" y="53" text-anchor="middle" fill="#001C45" font-weight="900" font-size="12">UNDC</text>
+            </svg>
+            <div>
+              <span style="font-size:11px; font-weight:800; color:#1769E0; text-transform:uppercase;">Acceso Institucional Seguro</span>
+              <h2>Bienvenido a TIDESK</h2>
+            </div>
+          </div>
+          <p class="sub">Mesa de Ayuda de la Universidad Nacional de Cañete.</p>
+
+          <!-- ACCESO INSTITUCIONAL CON GOOGLE -->
+          <div style="margin-bottom: 22px; padding: 20px 16px; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 12px; box-shadow: 0 4px 12px rgba(6,40,92,0.06); text-align: center;">
+            <div style="font-size: 14.5px; font-weight: 700; color: #1E293B; margin-bottom: 12px;">
+              Identifíquese usando su cuenta en:
+            </div>
+            
+            <!-- BOTÓN QUE REDIRIGE DIRECTO A ACCOUNTS.GOOGLE.COM -->
+            <button type="button" id="custom-google-btn" onclick="iniciarLoginGoogleReal()" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; background: #FFFFFF; color: #374151; border: 1px solid #D1D5DB; border-radius: 8px; padding: 11px 16px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.15s; box-shadow: 0 1px 3px rgba(0,0,0,0.08);">
+              <svg width="18" height="18" viewBox="0 0 48 48">
+                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+              </svg>
+              <span>Acceder con Google</span>
+            </button>
+
+            <!-- MENSAJE DE CORREO INCORRECTO EN CASO DE RECHAZO -->
+            <div id="google-auth-alert" style="display:none; margin-top:12px; padding:12px; border-radius:8px; font-size:12.5px; font-weight:600; text-align:left; background:#FEE2E2; color:#991B1B; border:1px solid #F87171;"></div>
+
+            <div style="font-size: 11px; color: #64748B; margin-top: 8px;">
+              Exclusivo para integrantes con cuenta institucional @undc.edu.pe
+            </div>
+          </div>
+
+          <div style="display:flex; align-items:center; gap:10px; margin-bottom:16px;">
+            <div style="flex:1; height:1px; background:#E2E8F0;"></div>
+            <span style="font-size:11px; color:#64748B; font-weight:700; text-transform:uppercase;">O acceso con contraseña local</span>
+            <div style="flex:1; height:1px; background:#E2E8F0;"></div>
+          </div>
+
+          <form id="form-login" onsubmit="return handleLogin(event)">
+            <div class="form-group">
+              <label class="form-label">Correo institucional</label>
+              <input type="email" id="login-email" class="form-input" placeholder="usuario@undc.edu.pe" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Contraseña</label>
+              <div style="position:relative;">
+                <input type="password" id="login-pass" class="form-input" placeholder="Ingrese su contraseña" required />
+                <button type="button" onclick="togglePass()" style="position:absolute; right:10px; top:9px; background:none; border:none; font-size:12px; font-weight:700; color:#475569; cursor:pointer;">Mostrar</button>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-blue" style="width:100%; padding:11px; margin-top:6px;">Iniciar sesión en TIDESK</button>
+          </form>
+
+          <div style="margin-top:20px; padding-top:14px; border-top:1px solid #E2E8F0; text-align:center; font-size:12.5px;">
+            ¿Problemas con el acceso?
+            <button type="button" onclick="openGoogleAccountChooser()" style="background:none; border:none; color:#06285C; font-weight:800; cursor:pointer; text-decoration:underline;">
+              Entrar directo con Google @undc.edu.pe
+            </button>
+          </div>
+        </div>
+
+        <!-- VENTANA / MODAL FIDELIGNO DE SELECCIÓN DE CUENTA GOOGLE INSTITUCIONAL (COMO GOOGLE ACCOUNT CHOOSER) -->
+        <div id="google-chooser-overlay" class="hidden" style="position:fixed; inset:0; background:rgba(0,0,0,0.65); display:flex; align-items:center; justify-content:center; z-index:10000; padding:16px; backdrop-filter:blur(3px);">
+          <div style="background:#1F1F1F; color:#E3E3E3; width:100%; max-width:540px; border-radius:24px; padding:32px 36px; box-shadow:0 20px 50px rgba(0,0,0,0.5); font-family:Roboto, 'Google Sans', 'Inter', system-ui, sans-serif;">
+            
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:24px;">
+              <svg width="22" height="22" viewBox="0 0 48 48">
+                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+              </svg>
+              <span style="font-size:14px; font-weight:500; color:#C4C7C5;">Iniciar sesión con Google</span>
+            </div>
+
+            <h2 style="font-size:26px; font-weight:500; color:#FFFFFF; margin-bottom:8px; letter-spacing:-0.02em;">Selecciona una cuenta</h2>
+            <div style="font-size:14px; color:#A8C7FA; margin-bottom:24px; font-weight:500;">
+              Ir a <strong style="color:#A8C7FA;">undc.edu.pe</strong>
+            </div>
+
+            <!-- LISTA DE CUENTAS DETECTADAS EN EL NAVEGADOR -->
+            <div style="display:flex; flex-direction:column; border-top:1px solid #363636; border-bottom:1px solid #363636; margin-bottom:20px;">
+              
+              <!-- CUENTA PERSONAL: AL HACER CLIC SIMPLEMENTE NO CARGA Y NOTIFICA CORREO INCORRECTO -->
+              <div onclick="selectGoogleAccount('andyyaya2@gmail.com', 'Alexis Carbonero', false)" style="display:flex; align-items:center; gap:16px; padding:14px 10px; cursor:pointer; border-radius:8px; transition:background 0.15s;" onmouseover="this.style.background='#2A2B2D'" onmouseout="this.style.background='transparent'">
+                <div style="width:38px; height:38px; border-radius:50%; background:#795548; color:#FFFFFF; display:flex; align-items:center; justify-content:center; font-weight:600; font-size:15px;">A</div>
+                <div style="flex:1;">
+                  <div style="font-size:14px; font-weight:500; color:#E3E3E3;">Alexis Carbonero</div>
+                  <div style="font-size:12.5px; color:#8E918F;">andyyaya2@gmail.com</div>
+                </div>
+                <span style="font-size:11px; background:#372828; color:#F28B82; padding:3px 8px; border-radius:10px; font-weight:500;">No institucional</span>
+              </div>
+
+              <!-- CUENTA INSTITUCIONAL ANDY ALEXIS YAYA CARBONERO -->
+              <div onclick="selectGoogleAccount('2201010380@undc.edu.pe', 'ANDY ALEXIS YAYA CARBONERO', true)" style="display:flex; align-items:center; gap:16px; padding:14px 10px; cursor:pointer; border-radius:8px; border-top:1px solid #363636; transition:background 0.15s;" onmouseover="this.style.background='#2A2B2D'" onmouseout="this.style.background='transparent'">
+                <div style="width:38px; height:38px; border-radius:50%; background:#06285C; border:1px solid #FFD21E; color:#FFD21E; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:15px;">AY</div>
+                <div style="flex:1;">
+                  <div style="font-size:14px; font-weight:600; color:#FFFFFF;">ANDY ALEXIS YAYA CARBONERO</div>
+                  <div style="font-size:12.5px; color:#A8C7FA;">2201010380@undc.edu.pe</div>
+                </div>
+                <span style="font-size:11px; background:#0B3C18; color:#81C995; padding:3px 8px; border-radius:10px; font-weight:600;">✓ Institucional</span>
+              </div>
+
+              <!-- CUENTA INSTITUCIONAL POSGRADO -->
+              <div onclick="selectGoogleAccount('posgrado.fi@undc.edu.pe', 'Posgrado FI UNDC', true)" style="display:flex; align-items:center; gap:16px; padding:14px 10px; cursor:pointer; border-radius:8px; border-top:1px solid #363636; transition:background 0.15s;" onmouseover="this.style.background='#2A2B2D'" onmouseout="this.style.background='transparent'">
+                <div style="width:38px; height:38px; border-radius:50%; background:#00796B; color:#FFFFFF; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:15px;">U</div>
+                <div style="flex:1;">
+                  <div style="font-size:14px; font-weight:500; color:#E3E3E3;">Posgrado Facultad de Ingeniería</div>
+                  <div style="font-size:12.5px; color:#A8C7FA;">posgrado.fi@undc.edu.pe</div>
+                </div>
+                <span style="font-size:11px; background:#0B3C18; color:#81C995; padding:3px 8px; border-radius:10px; font-weight:600;">✓ Institucional</span>
+              </div>
+
+              <!-- USAR OTRA CUENTA GOOGLE INSTITUCIONAL -->
+              <div onclick="promptAnotherGoogleAccount()" style="display:flex; align-items:center; gap:16px; padding:14px 10px; cursor:pointer; border-radius:8px; border-top:1px solid #363636; transition:background 0.15s;" onmouseover="this.style.background='#2A2B2D'" onmouseout="this.style.background='transparent'">
+                <div style="width:38px; height:38px; border-radius:50%; background:#2E2F32; color:#C4C7C5; display:flex; align-items:center; justify-content:center; font-size:18px;">
+                  👤
+                </div>
+                <div style="flex:1; font-size:14px; font-weight:500; color:#E3E3E3;">
+                  Usar otra cuenta institucional (@undc.edu.pe)...
+                </div>
+              </div>
+            </div>
+
+            <!-- MENSAJE DE VALIDACIÓN EN EL CHOOSER -->
+            <div id="chooser-feedback" style="display:none; padding:10px 14px; border-radius:8px; font-size:12.5px; margin-bottom:18px; text-align:left;"></div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color:#8E918F; margin-top:8px;">
+              <span>Español (Perú)</span>
+              <div style="display:flex; gap:16px;">
+                <button type="button" onclick="closeGoogleAccountChooser()" style="background:none; border:none; color:#A8C7FA; font-weight:500; cursor:pointer;">Cancelar</button>
+                <span style="cursor:pointer;">Privacidad</span>
+                <span style="cursor:pointer;">Términos</span>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <div id="auth-box-register" class="hidden">
+          <h2>Registro Institucional</h2>
+          <p class="sub">Exclusivo para integrantes con correo @undc.edu.pe</p>
+          <form onsubmit="return handleRegister(event)">
+            <div class="form-group">
+              <label class="form-label">Nombres y apellidos completos *</label>
+              <input type="text" id="reg-name" class="form-input" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Correo institucional (@undc.edu.pe) *</label>
+              <input type="email" id="reg-email" class="form-input" placeholder="nombre@undc.edu.pe" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Facultad / Escuela u Oficina *</label>
+              <input type="text" id="reg-dept" class="form-input" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Contraseña segura *</label>
+              <input type="password" id="reg-pass" class="form-input" required />
+            </div>
+            <button type="submit" class="btn btn-blue" style="width:100%;">Crear cuenta institucional</button>
+          </form>
+          <div style="margin-top:14px; text-align:center;">
+            <button type="button" onclick="showRegister(false)" style="background:none; border:none; color:#1769E0; font-weight:700; cursor:pointer;">Volver al inicio de sesión</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ================= APLICACIÓN PRINCIPAL (SOPORTE Y SOLICITANTE) ================= -->
+  <section id="screen-app" class="shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-head">
+        <svg width="36" height="42" viewBox="0 0 100 116" fill="none">
+          <path d="M50 4L92 20V54C92 82.5 73.5 103.5 50 112C26.5 103.5 8 82.5 8 54V20L50 4Z" fill="#001C45" stroke="#FFD21E" stroke-width="5"/>
+          <circle cx="50" cy="48" r="15" fill="#FFD21E"/>
+          <text x="50" y="53" text-anchor="middle" fill="#001C45" font-weight="900" font-size="12">UNDC</text>
+        </svg>
+        <div>
+          <span class="name">TIDESK</span>
+          <span class="role-sub" id="app-role-subtitle">Soporte Institucional</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-menu" id="sidebar-nav-container"></nav>
+
+      <div class="sidebar-foot">
+        <div id="db-badge-foot" style="margin-bottom:8px; font-size:11px; color:#FFD21E; font-weight:700;">● BD Conectada</div>
+        <button onclick="handleLogout()" class="btn btn-outline" style="width:100%;">Cerrar sesión segura</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="uni-pill">UNDC</span>
+          <h1 class="module-heading" id="app-module-title">Dashboard</h1>
+        </div>
+        <div class="topbar-right">
+          <div class="profile-box" onclick="setTab('perfil')" title="Ir a Mi Perfil Institucional" style="cursor:pointer; transition:all 0.15s;" onmouseover="this.style.borderColor='#1769E0'; this.style.background='#EBF2FF';" onmouseout="this.style.borderColor='#E2E8F0'; this.style.background='#F4F7FB';">
+            <div class="avatar-circle" id="app-user-initials" style="overflow:hidden;">JR</div>
+            <div>
+              <strong style="font-size:12.5px; color:#001C45; display:block;" id="app-user-name">Usuario</strong>
+              <span style="font-size:11px; color:#1769E0; font-weight:700;" id="app-user-role">Rol</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="workspace-body" id="app-main-content"></main>
+    </div>
+  </section>
+
+  <script>
+    let STATE = {
+      user: null,
+      dbConnected: false,
+      dbStatus: '',
+      tickets: [],
+      catalogs: {},
+      slaPolicies: [],
+      users: [],
+      auditLogs: [],
+      activeTab: 'dashboard',
+      selectedTicketId: null
+    };
+
+    function toast(msg) {
+      const el = document.getElementById('toast-msg');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 4200);
+    }
+
+    function togglePass() {
+      const inp = document.getElementById('login-pass');
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+    }
+
+    // ==========================================
+    // AUTENTICACIÓN FEDERADA CON GOOGLE IDENTITY (OAuth 2.0 / OIDC)
+    // ==========================================
+    function parseJwt(token) {
+      try {
+        const base64Url = token.split('.')[1];
+        const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+        const jsonPayload = decodeURIComponent(atob(base64).split('').map(function(c) {
+          return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+        }).join(''));
+        return JSON.parse(jsonPayload);
+      } catch(e) {
+        return null;
+      }
+    }
+
+    async function iniciarLoginGoogleReal() {
+      const btn = document.getElementById('custom-google-btn');
+      const alertEl = document.getElementById('google-auth-alert');
+      if (alertEl) alertEl.style.display = 'none';
+
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner" style="border-top-color:#4285F4; margin-right:8px;"></span><span>Conectando con Google Workspace...</span>`;
+
+      try {
+        const res = await fetch('/api/auth/google/config');
+        const cfg = await res.json();
+
+        if (cfg && cfg.isConfigured) {
+          // Flujo oficial OAuth 2.0 Authorization Code Flow
+          window.location.href = '/api/auth/google/login';
+          return;
+        }
+
+        // Si aún no está configurado el CLIENT_ID en .env, abrir el selector institucional asistido
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+        openGoogleAccountChooser(false);
+      } catch (err) {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+        openGoogleAccountChooser(false);
+      }
+    }
+
+    // Al volver de Google (procesar token real devuelto en la URL hash si se usa implicit/id_token)
+    async function procesarRetornoDeGoogle() {
+      const hash = window.location.hash;
+      if (!hash || (!hash.includes("id_token=") && !hash.includes("access_token="))) {
+        return;
+      }
+
+      const params = new URLSearchParams(hash.substring(1));
+      window.history.replaceState(null, null, window.location.pathname);
+
+      const idToken = params.get("id_token");
+      if (idToken) {
+        try {
+          const res = await fetch('/api/auth/google/verify-token', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id_token: idToken })
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            const alertEl = document.getElementById('google-auth-alert');
+            if (alertEl) {
+              alertEl.style.display = 'block';
+              alertEl.innerHTML = `<strong>Acceso restringido:</strong> ${data.message}`;
+            }
+            return;
+          }
+          toast('Bienvenido ' + data.user.fullName + ' (@undc.edu.pe)');
+          STATE.activeTab = data.user.role === 'solicitante' ? 'sol-nuevo' : 'dashboard';
+          await loadState();
+        } catch (e) {
+          console.error("Error al verificar token con backend:", e);
+        }
+      }
+    }
+
+    function checkAuthUrlParams() {
+      const params = new URLSearchParams(window.location.search);
+      const authError = params.get('auth_error');
+      const authSuccess = params.get('auth_success');
+      const emailParam = params.get('email');
+      const alertEl = document.getElementById('google-auth-alert');
+
+      if (authError) {
+        if (alertEl) {
+          alertEl.style.display = 'block';
+          if (authError === 'domain_restricted') {
+            alertEl.innerHTML = `
+              <div style="font-weight:700; margin-bottom:4px; font-size:13px; color:#B91C1C;">Acceso Restringido</div>
+              <div>Acceso restringido. Debe iniciar sesión utilizando su correo institucional de la Universidad Nacional de Cañete (@undc.edu.pe).</div>
+              ${emailParam ? `<div style="font-size:11.5px; margin-top:4px; color:#7F1D1D;">Cuenta rechazada: <strong>${emailParam}</strong></div>` : ''}
+            `;
+            alertEl.style.background = '#FEE2E2';
+            alertEl.style.border = '1px solid #F87171';
+            alertEl.style.color = '#991B1B';
+          } else if (authError === 'account_disabled') {
+            alertEl.innerHTML = `
+              <div style="font-weight:700; margin-bottom:4px; font-size:13px; color:#B91C1C;">Cuenta Deshabilitada</div>
+              <div>Su cuenta institucional se encuentra deshabilitada por Administración. Comuníquese con la Oficina de Tecnologías de la Información (OTI).</div>
+            `;
+            alertEl.style.background = '#FEE2E2';
+            alertEl.style.border = '1px solid #F87171';
+            alertEl.style.color = '#991B1B';
+          } else if (authError === 'cancelado') {
+            alertEl.innerHTML = `
+              <div style="font-weight:700; margin-bottom:4px; font-size:13px; color:#92400E;">Autenticación Cancelada</div>
+              <div>Autenticación cancelada. No se completó el inicio de sesión con Google.</div>
+            `;
+            alertEl.style.background = '#FEF3C7';
+            alertEl.style.border = '1px solid #FCD34D';
+            alertEl.style.color = '#92400E';
+          } else if (authError === 'csrf_invalido') {
+            alertEl.innerHTML = `
+              <div style="font-weight:700; margin-bottom:4px; font-size:13px; color:#B91C1C;">Fallo de Seguridad</div>
+              <div>Fallo de validación de seguridad (CSRF). Por favor, reintente iniciar sesión.</div>
+            `;
+            alertEl.style.background = '#FEE2E2';
+            alertEl.style.border = '1px solid #F87171';
+          } else if (authError === 'config_missing') {
+            alertEl.innerHTML = `
+              <div style="font-weight:700; margin-bottom:4px; font-size:13px; color:#1E40AF;">Configuración de Google OAuth 2.0</div>
+              <div>Configure las variables <code>GOOGLE_CLIENT_ID</code> y <code>GOOGLE_CLIENT_SECRET</code> en el archivo <code>.env</code> conforme a la guía técnica en <code>docs/07_autenticacion_federada_google_oauth2.md</code>.</div>
+            `;
+            alertEl.style.background = '#EFF6FF';
+            alertEl.style.border = '1px solid #BFDBFE';
+            alertEl.style.color = '#1E40AF';
+          } else {
+            alertEl.innerHTML = `<strong>Error de autenticación:</strong> ${authError}`;
+          }
+        }
+        window.history.replaceState(null, null, window.location.pathname);
+      }
+
+      if (authSuccess === 'google') {
+        toast('Sesión iniciada con éxito mediante Google Workspace UNDC');
+        window.history.replaceState(null, null, window.location.pathname);
+      }
+    }
+
+    function openGoogleAccountChooser() {
+      const overlay = document.getElementById('google-chooser-overlay');
+      overlay.classList.remove('hidden');
+      const fb = document.getElementById('chooser-feedback');
+      fb.style.display = 'none';
+    }
+
+    function closeGoogleAccountChooser() {
+      const overlay = document.getElementById('google-chooser-overlay');
+      overlay.classList.add('hidden');
+    }
+
+    async function selectGoogleAccount(email, fullName, isInstitutional) {
+      const fb = document.getElementById('chooser-feedback');
+      const mainAlert = document.getElementById('google-auth-alert');
+
+      try {
+        const res = await fetch('/api/auth/google', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: email,
+            fullName: fullName,
+            googleId: '11728394857201948372' + (email.includes('2201010380') ? '1' : '9')
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          const errorMsg = data.message || "Acceso restringido. Debe iniciar sesión utilizando su correo institucional de la Universidad Nacional de Cañete (@undc.edu.pe).";
+          fb.style.display = 'block';
+          fb.style.background = '#371A1A';
+          fb.style.color = '#FCA5A5';
+          fb.style.border = '1px solid #7F1D1D';
+          fb.innerHTML = `
+            <div style="font-weight:700; margin-bottom:4px; font-size:13px; color:#EF4444;">Acceso restringido</div>
+            <div>${errorMsg}</div>
+            <div style="font-size:11px; margin-top:6px; color:#F87171;">Seleccione una cuenta institucional válida para continuar.</div>
+          `;
+
+          if (mainAlert) {
+            mainAlert.style.display = 'block';
+            mainAlert.innerHTML = `
+              <div style="font-weight:700; margin-bottom:4px; font-size:13px; color:#B91C1C;">Acceso Restringido</div>
+              <div>${errorMsg}</div>
+            `;
+            mainAlert.style.background = '#FEE2E2';
+            mainAlert.style.border = '1px solid #F87171';
+            mainAlert.style.color = '#991B1B';
+          }
+          return;
+        }
+
+        closeGoogleAccountChooser();
+        toast('Bienvenido ' + data.user.fullName + ' (@undc.edu.pe)');
+        STATE.activeTab = data.user.role === 'solicitante' ? 'sol-nuevo' : 'dashboard';
+        await loadState();
+      } catch (err) {
+        fb.style.display = 'block';
+        fb.style.background = '#371A1A';
+        fb.style.color = '#FCA5A5';
+        fb.innerHTML = 'Error al comunicar con el servidor institucional.';
+      }
+    }
+
+    function promptAnotherGoogleAccount() {
+      const email = prompt('Ingrese su correo institucional de la UNDC (ej: 2201010380@undc.edu.pe o docente@undc.edu.pe):');
+      if (!email) return;
+      const cleanEmail = email.trim().toLowerCase();
+      const namePart = cleanEmail.split('@')[0].toUpperCase();
+      selectGoogleAccount(cleanEmail, namePart, cleanEmail.endsWith('@undc.edu.pe'));
+    }
+
+    async function loadState() {
+      const res = await fetch('/api/state');
+      const data = await res.json();
+      STATE.user = data.user;
+      STATE.dbConnected = data.dbConnected;
+      STATE.dbStatus = data.dbStatus;
+      STATE.tickets = data.tickets || [];
+      STATE.catalogs = data.catalogs || {};
+      STATE.slaPolicies = data.slaPolicies || [];
+      STATE.users = data.users || [];
+      STATE.auditLogs = data.auditLogs || [];
+      renderApp();
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const email = document.getElementById('login-email').value;
+      const password = document.getElementById('login-pass').value;
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast(data.message || 'Error de autenticación');
+        return false;
+      }
+      toast('Sesión iniciada correctamente');
+      STATE.activeTab = data.user.role === 'solicitante' ? 'sol-nuevo' : 'dashboard';
+      await loadState();
+      return false;
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      const fullName = document.getElementById('reg-name').value;
+      const email = document.getElementById('reg-email').value;
+      const department = document.getElementById('reg-dept').value;
+      const password = document.getElementById('reg-pass').value;
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fullName, email, department, password })
+      });
+      const data = await res.json();
+      toast(data.message);
+      if (res.ok) {
+        document.getElementById('login-email').value = email;
+        showRegister(false);
+      }
+      return false;
+    }
+
+    async function handleLogout() {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      STATE.user = null;
+      renderApp();
+    }
+
+    function setTab(tab, ticketId = null, pushHist = true) {
+      if (STATE.activeTab && STATE.activeTab !== tab) {
+        STATE.prevTab = STATE.activeTab;
+      }
+      STATE.activeTab = tab;
+      if (ticketId !== null) STATE.selectedTicketId = ticketId;
+      if (pushHist && STATE.user) {
+        try {
+          window.history.pushState({ tab: tab, ticketId: STATE.selectedTicketId }, '', '#' + tab);
+        } catch(e) {}
+      }
+      renderApp();
+    }
+
+    function goBackTab() {
+      const def = (STATE.user && STATE.user.role === 'solicitante') ? 'sol-nuevo' : 'dashboard';
+      const target = (STATE.prevTab && STATE.prevTab !== STATE.activeTab) ? STATE.prevTab : def;
+      setTab(target);
+    }
+
+    window.addEventListener('popstate', function(e) {
+      if (!STATE.user) return;
+      if (e.state && e.state.tab) {
+        setTab(e.state.tab, e.state.ticketId || null, false);
+      } else {
+        const def = STATE.user.role === 'solicitante' ? 'sol-nuevo' : 'dashboard';
+        setTab(def, null, false);
+      }
+    });
+
+    function renderApp() {
+      const authScreen = document.getElementById('screen-auth');
+      const appScreen = document.getElementById('screen-app');
+
+      if (!STATE.user) {
+        authScreen.classList.remove('hidden');
+        appScreen.classList.add('hidden');
+        return;
+      }
+
+      authScreen.classList.add('hidden');
+      appScreen.classList.remove('hidden');
+
+      const u = STATE.user;
+      document.getElementById('app-user-name').textContent = u.fullName;
+      document.getElementById('app-user-role').textContent = u.roleLabel;
+      const avatarEl = document.getElementById('app-user-initials');
+      if (u.profile_picture) {
+        avatarEl.innerHTML = `<img src="${u.profile_picture}" alt="${u.fullName}" style="width:100%; height:100%; object-fit:cover;" />`;
+      } else {
+        avatarEl.textContent = u.fullName.slice(0, 2).toUpperCase();
+      }
+      document.getElementById('db-badge-foot').textContent = '● ' + (STATE.dbConnected ? 'PostgreSQL 18 Activo' : 'BD Relacional Activa');
+
+      const nav = document.getElementById('sidebar-nav-container');
+      if (u.role === 'solicitante') {
+        if (!['sol-nuevo', 'sol-lista', 'detalle', 'perfil'].includes(STATE.activeTab)) {
+          STATE.activeTab = 'sol-nuevo';
+        }
+        document.getElementById('app-role-subtitle').textContent = 'Panel de Solicitantes';
+        nav.innerHTML = `
+          <div class="menu-section">Mis Solicitudes</div>
+          <button class="menu-btn ${STATE.activeTab === 'sol-nuevo' ? 'active' : ''}" onclick="setTab('sol-nuevo')">▣ &nbsp;Registrar Solicitud</button>
+          <button class="menu-btn ${STATE.activeTab === 'sol-lista' || STATE.activeTab === 'detalle' ? 'active' : ''}" onclick="setTab('sol-lista')">▤ &nbsp;Mis Solicitudes (${STATE.tickets.length})</button>
+          <div class="menu-divider"></div>
+          <div class="menu-section">Cuenta Institucional</div>
+          <button class="menu-btn ${STATE.activeTab === 'perfil' ? 'active' : ''}" onclick="setTab('perfil')">▩ &nbsp;Mi Perfil</button>
+        `;
+      } else if (u.role === 'jefe_practicas') {
+        if (['sol-nuevo', 'sol-lista'].includes(STATE.activeTab)) {
+          STATE.activeTab = 'dashboard';
+        }
+        document.getElementById('app-role-subtitle').textContent = 'Panel Jefe de Prácticas';
+        nav.innerHTML = `
+          <div class="menu-section">Operación de Soporte</div>
+          <button class="menu-btn ${STATE.activeTab === 'dashboard' ? 'active' : ''}" onclick="setTab('dashboard')">▣ &nbsp;Dashboard de Mis Tareas</button>
+          <button class="menu-btn ${STATE.activeTab === 'solicitudes' || STATE.activeTab === 'detalle' ? 'active' : ''}" onclick="setTab('solicitudes')">▤ &nbsp;Mis Tareas Asignadas (${STATE.tickets.length})</button>
+          <div class="menu-divider"></div>
+          <div class="menu-section">Cuenta Institucional</div>
+          <button class="menu-btn ${STATE.activeTab === 'perfil' ? 'active' : ''}" onclick="setTab('perfil')">▩ &nbsp;Mi Perfil</button>
+        `;
+      } else {
+        if (['sol-nuevo', 'sol-lista'].includes(STATE.activeTab)) {
+          STATE.activeTab = 'dashboard';
+        }
+        document.getElementById('app-role-subtitle').textContent = 'Administración General';
+        nav.innerHTML = `
+          <div class="menu-section">Gestión de Atención</div>
+          <button class="menu-btn ${STATE.activeTab === 'dashboard' ? 'active' : ''}" onclick="setTab('dashboard')">▣ &nbsp;Dashboard</button>
+          <button class="menu-btn ${STATE.activeTab === 'solicitudes' || STATE.activeTab === 'detalle' ? 'active' : ''}" onclick="setTab('solicitudes')">▤ &nbsp;Solicitudes (${STATE.tickets.length})</button>
+          <div class="menu-divider"></div>
+          <div class="menu-section">Administración General</div>
+          <button class="menu-btn ${STATE.activeTab === 'usuarios' ? 'active' : ''}" onclick="setTab('usuarios')">👥 &nbsp;Equipo Técnico y JP</button>
+          <button class="menu-btn ${STATE.activeTab === 'reportes' ? 'active' : ''}" onclick="setTab('reportes')">▦ &nbsp;Reportes</button>
+          <button class="menu-btn ${STATE.activeTab === 'configuracion' ? 'active' : ''}" onclick="setTab('configuracion')">📋 &nbsp;Registro de Entrada</button>
+          <div class="menu-divider"></div>
+          <div class="menu-section">Cuenta Institucional</div>
+          <button class="menu-btn ${STATE.activeTab === 'perfil' ? 'active' : ''}" onclick="setTab('perfil')">▩ &nbsp;Mi Perfil</button>
+        `;
+      }
+
+      renderMainView();
+    }
+
+    function renderMainView() {
+      const container = document.getElementById('app-main-content');
+      const titleEl = document.getElementById('app-module-title');
+      const u = STATE.user;
+
+      if (STATE.activeTab === 'sol-nuevo') {
+        titleEl.textContent = 'Registrar Nueva Solicitud de Soporte';
+        container.innerHTML = `
+          <div class="welcome-hero">
+            <div>
+              <h2>Bienvenido(a), ${u.fullName}</h2>
+              <p>Registre su incidencia o requerimiento. El sistema generará automáticamente un código único TID-2026.</p>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h3>Formulario de Registro de Solicitud</h3>
+              <span class="badge b-BAJA">Código Único Automático</span>
+            </div>
+            <form onsubmit="return submitTicket(event)">
+              <div class="grid-2">
+                <div class="form-group">
+                  <label class="form-label">Solicitante (Automático de sesión)</label>
+                  <input class="form-input" value="${u.fullName}" disabled />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Correo Institucional Verificado</label>
+                  <input class="form-input" value="${u.email}" disabled />
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Título del problema o requerimiento *</label>
+                <input id="nt-title" class="form-input" placeholder="Ej. Falla de proyector multimedia en Aula 1" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Descripción detallada *</label>
+                <textarea id="nt-desc" rows="3" class="form-input" placeholder="Explique el problema observado" required></textarea>
+              </div>
+              <div class="grid-2">
+                <div class="form-group">
+                  <label class="form-label">Tipo de Ubicación / Ambiente *</label>
+                  <select id="nt-loc-type" class="form-input" onchange="updateLocationDetailOptions()" required>
+                    <option value="Aula" selected>Aula</option>
+                    <option value="Laboratorio">Laboratorio</option>
+                    <option value="Oficina">Oficina</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" id="nt-loc-detail-label">Seleccione el Aula (Aula 1 al 5) *</label>
+                  <select id="nt-loc-detail" class="form-input" required></select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Referencia o detalle adicional de ubicación (Opcional)</label>
+                <input id="nt-loc-ref" class="form-input" placeholder="Ej. Pabellón Académico A, Segundo Piso..." />
+              </div>
+              <button type="submit" class="btn btn-blue">Registrar Solicitud en TIDESK</button>
+            </form>
+          </div>
+        `;
+        updateLocationDetailOptions();
+        return;
+      }
+
+      if (STATE.activeTab === 'sol-lista') {
+        titleEl.textContent = 'Mis Solicitudes Registradas y Seguimiento';
+        const rows = STATE.tickets.map(t => {
+          const prioBadge = t.statusCode === 'PENDIENTE'
+            ? `<span class="badge" style="background:#F1F5F9; color:#64748B;">Pendiente</span>`
+            : `<span class="badge b-${t.priorityCode}">${t.priorityName}</span>`;
+          const statusClass = t.statusCode === 'INVALIDADO' ? 'b-CRITICA' : (t.statusCode === 'CERRADO' ? 'b-CERRADO' : 'b-BAJA');
+          return `
+            <tr>
+              <td><strong>${t.code}</strong></td>
+              <td>${t.title}</td>
+              <td>${t.location}</td>
+              <td>${prioBadge}</td>
+              <td><span class="badge ${statusClass}">${t.publicStatus}</span></td>
+              <td>${t.createdAt}</td>
+              <td><button class="btn btn-outline" onclick="setTab('detalle', ${t.id})">Ver seguimiento</button></td>
+            </tr>
+          `;
+        }).join('');
+        container.innerHTML = `
+          <div class="card">
+            <div class="card-head">
+              <h3>Mis Solicitudes (${STATE.tickets.length})</h3>
+              <button class="btn btn-blue" onclick="setTab('sol-nuevo')">+ Nueva Solicitud</button>
+            </div>
+            <table class="table">
+              <thead><tr><th>Código</th><th>Título</th><th>Ubicación</th><th>Prioridad</th><th>Estado</th><th>Fecha</th><th>Acción</th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        `;
+        return;
+      }
+
+      if (STATE.activeTab === 'dashboard') {
+        titleEl.textContent = u.role === 'admin_general' ? 'Dashboard General de Soporte — Justino' : 'Dashboard de Mis Tareas Asignadas — JP';
+        const total = STATE.tickets.length;
+        const pend = STATE.tickets.filter(t => t.statusCode === 'PENDIENTE').length;
+        const aten = STATE.tickets.filter(t => ['ASIGNADO', 'EN_ATENCION', 'TRABAJO_JP_TERMINADO'].includes(t.statusCode)).length;
+        const cerr = STATE.tickets.filter(t => t.statusCode === 'CERRADO').length;
+
+        const rows = STATE.tickets.map(t => `
+          <tr>
+            <td><strong>${t.code}</strong></td>
+            <td>${t.requesterName}</td>
+            <td>${t.title}</td>
+            <td><span class="badge b-${t.priorityCode}">${t.priorityName}</span></td>
+            <td><span class="badge b-${t.statusCode === 'CERRADO' ? 'CERRADO' : 'BAJA'}">${t.statusName}</span></td>
+            <td>${t.assignedJpName}</td>
+            <td><button class="btn btn-action" onclick="setTab('detalle', ${t.id})">Gestionar / Ver</button></td>
+          </tr>
+        `).join('');
+
+        container.innerHTML = `
+          <div class="welcome-hero">
+            <div>
+              <h2>${u.role === 'admin_general' ? 'Panel de Supervisión General — Justino' : 'Panel Operativo — ' + u.fullName}</h2>
+              <p>${STATE.dbStatus}</p>
+            </div>
+          </div>
+          <div class="kpi-grid-4">
+            <div class="kpi-card"><div class="lbl">Total Solicitudes</div><div class="val">${total}</div><div class="sub" style="color:#1769E0;">En base de datos</div></div>
+            <div class="kpi-card"><div class="lbl">Pendientes</div><div class="val">${pend}</div><div class="sub" style="color:#785600;">Por clasificar/asignar</div></div>
+            <div class="kpi-card"><div class="lbl">En Atención / Verificación</div><div class="val">${aten}</div><div class="sub" style="color:#1769E0;">Seguimiento activo</div></div>
+            <div class="kpi-card"><div class="lbl">Cerrados Definitivamente</div><div class="val">${cerr}</div><div class="sub" style="color:#009B60;">Cerrados por Justino</div></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Bandeja de Solicitudes</h3></div>
+            <table class="table">
+              <thead><tr><th>Código</th><th>Solicitante</th><th>Título</th><th>Prioridad</th><th>Estado</th><th>Responsable</th><th>Acción</th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        `;
+        return;
+      }
+
+      if (STATE.activeTab === 'solicitudes') {
+        titleEl.textContent = 'Gestión de Solicitudes';
+        const rows = STATE.tickets.map(t => `
+          <tr>
+            <td><strong>${t.code}</strong></td>
+            <td>${t.requesterName}</td>
+            <td>${t.title}</td>
+            <td>${t.category}</td>
+            <td><span class="badge b-${t.priorityCode}">${t.priorityName}</span></td>
+            <td><span class="badge b-${t.statusCode === 'CERRADO' ? 'CERRADO' : 'BAJA'}">${t.statusName}</span></td>
+            <td>${t.assignedJpName}</td>
+            <td><button class="btn btn-action" onclick="setTab('detalle', ${t.id})">Abrir Ticket</button></td>
+          </tr>
+        `).join('');
+        container.innerHTML = `
+          <div class="card">
+            <div class="card-head"><h3>Listado de Solicitudes (${STATE.tickets.length})</h3></div>
+            <table class="table">
+              <thead><tr><th>Código</th><th>Solicitante</th><th>Título</th><th>Categoría</th><th>Prioridad</th><th>Estado</th><th>Asignado a</th><th>Acción</th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        `;
+        return;
+      }
+
+      if (STATE.activeTab === 'detalle') {
+        const t = STATE.tickets.find(x => x.id === STATE.selectedTicketId) || STATE.tickets[0];
+        if (!t) { setTab('dashboard'); return; }
+        titleEl.textContent = 'Detalle y Gestión de Ticket ' + t.code;
+
+        const histRows = (t.history || []).map(h => `
+          <tr><td>${h.date}</td><td><strong>${h.actor}</strong></td><td>${h.role}</td><td>${h.action}</td><td>${h.detail}</td></tr>
+        `).join('');
+
+        let actionsHtml = '';
+        if (u.role === 'admin_general' && t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO') {
+          const cats = (STATE.catalogs.categories || []).map(c => `<option value="${c.name}" ${c.name === t.category ? 'selected' : ''}>${c.name}</option>`).join('');
+          const subs = (STATE.catalogs.subcategories || []).map(s => `<option value="${s.name}" ${s.name === t.subcategory ? 'selected' : ''}>${s.name}</option>`).join('');
+          const jps = (STATE.users || []).filter(x => x.role === 'jefe_practicas' && x.isActive).map(j => `<option value="${j.id}">${j.fullName} (${j.email})</option>`).join('');
+
+          actionsHtml = `
+            <div class="grid-2">
+              <div class="card">
+                <div class="card-head"><h3>1. Clasificación y Prioridad</h3></div>
+                <form onsubmit="return submitClassify(event, ${t.id})">
+                  <div class="form-group">
+                    <label class="form-label">Categoría *</label>
+                    <select id="cl-cat" class="form-input" required>${cats}</select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Subcategoría *</label>
+                    <select id="cl-sub" class="form-input" required>${subs}</select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Prioridad Definitiva *</label>
+                    <select id="cl-prio" class="form-input" required>
+                      <option value="" disabled ${!t.priorityCode || t.priorityCode === 'PENDIENTE' ? 'selected' : ''}>-- Seleccionar Prioridad --</option>
+                      <option value="BAJA" ${t.priorityCode === 'BAJA' ? 'selected' : ''}>Baja</option>
+                      <option value="MEDIA" ${t.priorityCode === 'MEDIA' ? 'selected' : ''}>Media</option>
+                      <option value="ALTA" ${t.priorityCode === 'ALTA' ? 'selected' : ''}>Alta</option>
+                      <option value="CRITICA" ${t.priorityCode === 'CRITICA' ? 'selected' : ''}>Crítica</option>
+                    </select>
+                  </div>
+                  <button type="submit" class="btn btn-blue" style="width:100%;">Guardar Clasificación</button>
+                </form>
+              </div>
+
+              <div class="card">
+                <div class="card-head"><h3>2. Resolución o Asignación a JP</h3></div>
+                
+                <div style="background:#F0FDF4; border:1px solid #BBF7D0; border-radius:8px; padding:14px; margin-bottom:16px;">
+                  <h4 style="color:#166534; margin:0 0 6px 0; font-size:14px;">Atención Directa por Administrador</h4>
+                  <p style="font-size:12.5px; color:#15803D; margin-bottom:10px;">Resuelve y cierra la solicitud directamente bajo tu gestión técnica.</p>
+                  <button type="button" class="btn btn-green" style="width:100%;" onclick="submitTakeAndResolve(${t.id})">
+                    ✓ Tomar y Resolver Solicitud Directamente
+                  </button>
+                </div>
+
+                <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:14px;">
+                  <h4 style="color:#1E293B; margin:0 0 6px 0; font-size:14px;">Derivar / Asignar a Jefe de Prácticas</h4>
+                  <form onsubmit="return submitAssignJp(event, ${t.id})">
+                    <div class="form-group">
+                      <label class="form-label">Seleccionar JP *</label>
+                      <select id="as-jp" class="form-input" required>${jps}</select>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Instrucción para el JP (Opcional)</label>
+                      <input id="as-inst" class="form-input" value="${t.taskInstructions || ''}" placeholder="Opcional: indicación o detalle especial de atención" />
+                    </div>
+                    <button type="submit" class="btn btn-action" style="width:100%;">Asignar a JP</button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          `;
+        } else if (u.role === 'jefe_practicas' && t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO') {
+          actionsHtml = `
+            <div class="card">
+              <div class="card-head"><h3>Registrar Avance Técnico o Informar Fin de Trabajo a Justino</h3></div>
+              <p style="margin-bottom:12px;"><strong>Instrucciones encargadas por Justino:</strong> ${t.taskInstructions || 'Atender incidencia reportada'}</p>
+              <form onsubmit="return submitProgress(event, ${t.id}, false)" style="margin-bottom:12px;">
+                <div class="form-group">
+                  <label class="form-label">Detalle del Avance, Observación o Resultado *</label>
+                  <textarea id="jp-prog" rows="3" class="form-input" placeholder="Describa las acciones realizadas en campo" required></textarea>
+                </div>
+                <div style="display:flex; gap:10px;">
+                  <button type="submit" class="btn btn-action">Registrar Avance Parcial</button>
+                  <button type="button" class="btn btn-yellow" onclick="submitProgress(event, ${t.id}, true)">Indicar Trabajo Terminado y Enviar a Justino</button>
+                </div>
+              </form>
+            </div>
+          `;
+        } else if (u.role === 'solicitante' && t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO') {
+          actionsHtml = `
+            <div class="card" style="border-left:4px solid #EF233C;">
+              <div class="card-head">
+                <h3>Desistir / Invalidar Solicitud</h3>
+                <span class="badge b-CRITICA">Acción del Solicitante</span>
+              </div>
+              <p style="font-size:13px; color:#475569; margin-bottom:12px;">
+                Si registró esta solicitud por equivocación o ya no requiere que continúe el proceso, puede invalidar el ticket. El registro quedará guardado con el comentario <strong>«Ticket invalidado por el usuario»</strong>.
+              </p>
+              <form onsubmit="return invalidateTicket(event, ${t.id})">
+                <div class="form-group">
+                  <label class="form-label">Motivo o comentario de invalidación (Opcional)</label>
+                  <input id="inv-reason" class="form-input" placeholder="Ej. Me equivoqué al registrar / Ya fue solucionado" />
+                </div>
+                <button type="submit" class="btn" style="background:#DC2626; color:#FFFFFF;">Invalidar Ticket (Desistir)</button>
+              </form>
+            </div>
+          `;
+        }
+
+        const badgeClass = t.statusCode === 'INVALIDADO' ? 'b-CRITICA' : (t.statusCode === 'PENDIENTE' ? 'b-BAJA' : 'b-' + t.priorityCode);
+        const badgeText = t.statusCode === 'INVALIDADO'
+          ? 'Invalidado por usuario'
+          : (t.statusCode === 'PENDIENTE' ? 'Prioridad: Pendiente · ' + t.statusName : 'Prioridad ' + t.priorityName + ' · ' + t.statusName);
+
+        container.innerHTML = `
+          <div style="margin-bottom:12px;">
+            <button class="btn btn-outline" onclick="setTab('${u.role === 'solicitante' ? 'sol-lista' : 'solicitudes'}')">← Volver al listado</button>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h3>Expediente de Solicitud ${t.code} — ${t.title}</h3>
+              <span class="badge ${badgeClass}">${badgeText}</span>
+            </div>
+            <p><strong>Solicitante:</strong> ${t.requesterName} (${t.requesterEmail}) &nbsp;|&nbsp; <strong>Ubicación:</strong> ${t.location}</p>
+            <p style="margin-top:6px;"><strong>Descripción:</strong> ${t.description}</p>
+            <p style="margin-top:6px;"><strong>Clasificación:</strong> ${t.category} › ${t.subcategory} &nbsp;|&nbsp; <strong>Responsable JP:</strong> ${t.assignedJpName}</p>
+            ${t.statusCode === 'INVALIDADO' ? `<div style="margin-top:12px; padding:12px; background:#FEE2E2; border:1px solid #FCA5A5; border-radius:8px; color:#991B1B;"><strong>Ticket Invalidado por el Usuario:</strong> Esta solicitud fue desistida por el solicitante y ya no continuará en atención.</div>` : ''}
+            ${t.solutionSummary ? `<div style="margin-top:12px; padding:12px; background:#D1FAE5; border-radius:8px; color:#065F46;"><strong>Solución Definitiva (Justino):</strong> ${t.solutionSummary}</div>` : ''}
+          </div>
+          ${actionsHtml}
+          <div class="card">
+            <div class="card-head"><h3>Historial Cronológico de Seguimiento y Auditoría del Ticket</h3></div>
+            <table class="table">
+              <thead><tr><th>Fecha y Hora</th><th>Responsable</th><th>Rol</th><th>Acción</th><th>Detalle</th></tr></thead>
+              <tbody>${histRows}</tbody>
+            </table>
+          </div>
+        `;
+        return;
+      }
+
+      if (STATE.activeTab === 'usuarios' && u.role === 'admin_general') {
+        titleEl.textContent = 'Gestión del Equipo Técnico y Administradores (JP y OTI)';
+        const teamUsers = (STATE.users || []).filter(usr => usr.role === 'admin_general' || usr.role === 'jefe_practicas');
+        const rows = teamUsers.length > 0
+          ? teamUsers.map(usr => {
+              const isGoogle = usr.auth_provider === 'google' || !!usr.google_sub;
+              const authBadge = isGoogle
+                ? `<span class="badge" style="background:#EBF2FF; color:#06285C; border:1px solid #A8C7FA; font-weight:700; display:inline-flex; align-items:center; gap:5px;">
+                    <svg width="12" height="12" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+                    Google Workspace
+                   </span>`
+                : `<span class="badge b-BAJA">Tradicional / Local</span>`;
+
+              const emailVerifiedBadge = usr.email_verified || usr.emailConfirmed
+                ? `<span style="font-size:11px; color:#16A34A; font-weight:700;">✓ Verificado</span>`
+                : `<span style="font-size:11px; color:#D97706; font-weight:700;">Pendiente</span>`;
+
+              const discreteId = usr.google_sub
+                ? `<div style="font-size:10px; color:#64748B; font-family:monospace;" title="Google Sub ID: ${usr.google_sub}">sub: ${usr.google_sub.substring(0, 10)}...</div>`
+                : `<div style="font-size:10px; color:#94A3B8; font-family:monospace;">id: ${usr.id}</div>`;
+
+              const lastLogin = usr.last_login_at || 'Sin registros';
+
+              return `
+                <tr>
+                  <td>
+                    <strong>${usr.fullName}</strong>
+                    ${discreteId}
+                  </td>
+                  <td>
+                    ${usr.email}
+                    <div>${emailVerifiedBadge}</div>
+                  </td>
+                  <td>${authBadge}</td>
+                  <td>
+                    <select class="form-input" style="padding:4px 8px; font-size:12px; height:auto; min-width:130px;" onchange="changeUserRole('${usr.id}', this.value)" ${usr.id === u.id ? 'title="No puede cambiar su propio rol de administrador"' : ''}>
+                      <option value="jefe_practicas" ${usr.role === 'jefe_practicas' ? 'selected' : ''}>Jefe de Prácticas (JP)</option>
+                      <option value="admin_general" ${usr.role === 'admin_general' ? 'selected' : ''}>Administrador General</option>
+                      <option value="solicitante" style="color:#DC2626; font-weight:bold;">Remover (Hacer Solicitante)</option>
+                    </select>
+                  </td>
+                  <td><span style="font-size:12px; color:#475569;">${lastLogin}</span></td>
+                  <td><span class="badge ${usr.isActive ? 'b-RESUELTO' : 'b-CRITICA'}">${usr.isActive ? 'Activo' : 'Deshabilitado'}</span></td>
+                  <td>
+                    ${usr.id !== u.id ? `<button class="btn btn-outline" style="padding:4px 10px; font-size:11.5px;" onclick="toggleUser('${usr.id}')">${usr.isActive ? 'Deshabilitar' : 'Habilitar'}</button>` : '<span style="font-size:11.5px; color:#64748B; font-weight:700;">Sesión Activa</span>'}
+                    ${isGoogle ? `<div style="font-size:10px; color:#64748B; margin-top:2px;">Federado (SSO)</div>` : ''}
+                  </td>
+                </tr>
+              `;
+            }).join('')
+          : '<tr><td colspan="7" style="text-align:center; padding:24px; color:#64748B;">No hay integrantes en el equipo asignados aún.</td></tr>';
+
+        container.innerHTML = `
+          <div class="card" style="margin-bottom:20px;">
+            <div class="card-head"><h3>Agregar Integrante al Equipo Técnico o Administrativo</h3></div>
+            <form onsubmit="return createOrAssignUser(event)" style="display:grid; grid-template-columns: 2fr 1.5fr auto; gap:16px; align-items:end;">
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label">Correo Institucional UNDC *</label>
+                <input type="email" id="new-user-email" class="form-input" placeholder="ejemplo@undc.edu.pe" required />
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label">Rol a Asignar *</label>
+                <select id="new-user-role" class="form-input" required>
+                  <option value="jefe_practicas">Jefe de Prácticas (JP)</option>
+                  <option value="admin_general">Administrador General</option>
+                </select>
+              </div>
+              <button type="submit" class="btn btn-blue" style="height:42px; white-space:nowrap;">+ Asignar Rol y Permisos</button>
+            </form>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Personal Técnico y Administrativo Habilitado (${teamUsers.length})</h3></div>
+            <table class="table">
+              <thead><tr><th>Usuario e Identidad</th><th>Correo Institucional</th><th>Método de Acceso</th><th>Rol Asignado</th><th>Último Acceso</th><th>Estado</th><th>Acción</th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        `;
+        return;
+      }
+
+      if (STATE.activeTab === 'reportes' && u.role === 'admin_general') {
+        titleEl.textContent = 'Reportes Estadísticos y Exportación';
+        const rows = STATE.tickets.map(t => `
+          <tr><td><strong>${t.code}</strong></td><td>${t.title}</td><td>${t.category}</td><td>${t.priorityName}</td><td>${t.statusName}</td><td>${t.assignedJpName}</td><td>${t.createdAt}</td></tr>
+        `).join('');
+        container.innerHTML = `
+          <div class="card">
+            <div class="card-head">
+              <h3>Reporte General en Tiempo Real desde Base de Datos</h3>
+              <div style="display:flex; gap:10px;">
+                <button class="btn btn-green" onclick="exportCsv()">Exportar a Excel (.csv)</button>
+              </div>
+            </div>
+            <table class="table">
+              <thead><tr><th>Código</th><th>Solicitud</th><th>Categoría</th><th>Prioridad</th><th>Estado</th><th>Responsable</th><th>Fecha</th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        `;
+        return;
+      }
+
+      if (STATE.activeTab === 'configuracion' && u.role === 'admin_general') {
+        titleEl.textContent = 'Registro de Entrada y Accesos Institucionales';
+        const auditLogs = STATE.auditLogs || [];
+        const auditRows = auditLogs.length > 0
+          ? auditLogs.map(a => `
+              <tr>
+                <td style="white-space:nowrap;">${a.createdAt}</td>
+                <td><strong>${a.userName}</strong></td>
+                <td><span class="badge b-MEDIA">${a.userRole}</span></td>
+                <td><code>${a.affectedRecord || '-'}</code></td>
+              </tr>
+            `).join('')
+          : '<tr><td colspan="4" style="text-align:center; color:#6B7280; padding:24px;">No hay registros de entrada actualmente.</td></tr>';
+
+        container.innerHTML = `
+          <div class="card">
+            <div class="card-head" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+              <div>
+                <h3 style="margin-bottom:4px;">Registro de Entrada al Sistema</h3>
+                <p style="color:#6B7280; font-size:13px; margin:0;">Historial y registro cronológico de entradas y accesos a la plataforma TIDESK UNDC.</p>
+              </div>
+              <div style="display:flex; gap:10px; align-items:center;">
+                <button class="btn btn-green" onclick="exportAuditExcel()" title="Exportar registros a formato Excel / CSV">
+                  📥 &nbsp;Exportar a Excel (.csv)
+                </button>
+                <button class="btn btn-red" onclick="clearAuditLog()" title="Vaciar todos los registros de entrada">
+                  🗑️ &nbsp;Limpiar Registros
+                </button>
+              </div>
+            </div>
+            <div style="overflow-x:auto;">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th style="width:180px;">Fecha y Hora</th>
+                    <th>Quién Entra / Usuario</th>
+                    <th style="width:140px;">Rol</th>
+                    <th>Registro Afectado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${auditRows}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      if (STATE.activeTab === 'perfil') {
+        titleEl.textContent = 'Mi Perfil';
+        const listTab = u.role === 'solicitante' ? 'sol-lista' : 'solicitudes';
+
+        const largeAvatar = u.profile_picture
+          ? `<img src="${u.profile_picture}" alt="${u.fullName}" style="width:72px; height:72px; border-radius:50%; object-fit:cover; border:3px solid #FFD21E; box-shadow:0 4px 12px rgba(0,0,0,0.25);" />`
+          : `<div style="width:72px; height:72px; border-radius:50%; background:#001C45; color:#FFD21E; border:3px solid #FFD21E; display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:900;">${u.fullName.slice(0, 2).toUpperCase()}</div>`;
+
+        container.innerHTML = `
+          <div class="welcome-hero" style="padding:22px 26px; gap:18px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:18px;">
+              ${largeAvatar}
+              <div>
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px;">
+                  <h2 style="margin:0; font-size:20px;">${u.fullName}</h2>
+                  <span style="background:rgba(16,185,129,0.2); color:#6EE7B7; border:1px solid #34D399; font-size:11px; font-weight:800; padding:3px 10px; border-radius:99px;">● Activo</span>
+                </div>
+                <p style="margin:0; font-size:13.5px; color:#A8C7FA; font-weight:600;">${u.email} &nbsp;·&nbsp; <span style="color:#FFD21E;">${u.roleLabel}</span></p>
+              </div>
+            </div>
+            <div style="display:flex; gap:10px;">
+              ${u.role === 'solicitante' ? `<button class="btn btn-yellow" onclick="setTab('sol-nuevo')">+ Nueva Solicitud</button>` : ''}
+              <button class="btn btn-outline" onclick="setTab('${listTab}')" style="background:rgba(255,255,255,0.12); color:#fff; border-color:rgba(255,255,255,0.3);">${u.role === 'solicitante' ? 'Mis Solicitudes' : 'Ver Solicitudes'}</button>
+            </div>
+          </div>
+
+          <div class="card" style="max-width:720px;">
+            <div class="card-head">
+              <h3>Datos Personales y Contacto</h3>
+              <span class="badge b-RESUELTO">Cuenta Institucional Verificada</span>
+            </div>
+            <form onsubmit="return updateMyProfile(event)">
+              <div class="grid-2" style="margin-bottom:0;">
+                <div class="form-group">
+                  <label class="form-label">Nombre Completo</label>
+                  <input class="form-input" value="${u.fullName}" disabled style="background:#F8FAFC; color:#475569;" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Correo Institucional</label>
+                  <input class="form-input" value="${u.email}" disabled style="background:#F8FAFC; color:#475569;" />
+                </div>
+              </div>
+              <div class="grid-2" style="margin-bottom:0;">
+                <div class="form-group">
+                  <label class="form-label">Rol en TIDESK</label>
+                  <input class="form-input" value="${u.roleLabel}" disabled style="background:#F8FAFC; color:#475569;" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Teléfono / Celular de Contacto</label>
+                  <input id="prof-phone" class="form-input" value="${u.phone || ''}" placeholder="Ej. 987654321" />
+                </div>
+              </div>
+              <div style="display:flex; gap:10px; margin-top:8px; flex-wrap:wrap;">
+                <button type="submit" class="btn btn-blue">Guardar Cambios</button>
+                <button type="button" onclick="goBackTab()" class="btn btn-outline">← Volver atrás</button>
+              </div>
+            </form>
+          </div>
+        `;
+      }
+    }
+
+    const LOCATION_OPTIONS = {
+      Aula: [
+        'Aula 1',
+        'Aula 2',
+        'Aula 3',
+        'Aula 4',
+        'Aula 5'
+      ],
+      Laboratorio: [
+        'Laboratorio 1',
+        'Laboratorio 2',
+        'Laboratorio 3',
+        'Laboratorio 4',
+        'Laboratorio 5',
+        'Laboratorio 6',
+        'Laboratorio 7',
+        'Laboratorio 8'
+      ],
+      Oficina: [
+        'Departamento',
+        'Escuela',
+        'Investigación',
+        'Facultad',
+        'Posgrado'
+      ]
+    };
+
+    function updateLocationDetailOptions() {
+      const typeEl = document.getElementById('nt-loc-type');
+      const detailEl = document.getElementById('nt-loc-detail');
+      const labelEl = document.getElementById('nt-loc-detail-label');
+      if (!typeEl || !detailEl) return;
+
+      const t = typeEl.value;
+      const options = LOCATION_OPTIONS[t] || [];
+
+      if (labelEl) {
+        if (t === 'Aula') labelEl.textContent = 'Seleccione el Aula (Aula 1 al 5) *';
+        else if (t === 'Laboratorio') labelEl.textContent = 'Seleccione el Laboratorio (Lab 1 al 8) *';
+        else if (t === 'Oficina') labelEl.textContent = 'Seleccione la Oficina / Área *';
+        else labelEl.textContent = 'Ambiente Específico *';
+      }
+
+      detailEl.innerHTML = options.map(opt => `<option value="${opt}">${opt}</option>`).join('');
+    }
+
+    async function submitTicket(e) {
+      e.preventDefault();
+      const title = document.getElementById('nt-title').value.trim();
+      const description = document.getElementById('nt-desc').value.trim();
+      const locType = document.getElementById('nt-loc-type').value;
+      const locDetail = document.getElementById('nt-loc-detail').value;
+      const locRef = document.getElementById('nt-loc-ref').value.trim();
+
+      // Construcción unificada y estandarizada de ubicación
+      let location = locType === 'Oficina' ? `Oficina: ${locDetail}` : locDetail;
+      if (locRef) {
+        location += ` (${locRef})`;
+      }
+
+      // La prioridad queda pendiente hasta que Soporte Técnico / Justino la categorice
+      const res = await fetch('/api/tickets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, description, priorityCode: 'PENDIENTE', location })
+      });
+      const data = await res.json();
+      toast(data.message);
+      if (res.ok) {
+        STATE.activeTab = 'sol-lista';
+        await loadState();
+      }
+      return false;
+    }
+
+    async function invalidateTicket(e, ticketId) {
+      e.preventDefault();
+      if (!confirm('¿Está seguro de que desea invalidar y desistir de este ticket? Esta acción quedará registrada en el historial y no continuará en atención.')) {
+        return false;
+      }
+      const reason = document.getElementById('inv-reason').value.trim();
+      const res = await fetch('/api/tickets/invalidate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticketId, reason })
+      });
+      const data = await res.json();
+      toast(data.message);
+      if (res.ok) {
+        await loadState();
+      }
+      return false;
+    }
+
+    async function updateMyProfile(e) {
+      e.preventDefault();
+      const phone = document.getElementById('prof-phone').value.trim();
+      const res = await fetch('/api/users/update-profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone })
+      });
+      const data = await res.json();
+      toast(data.message);
+      if (res.ok) {
+        await loadState();
+      }
+      return false;
+    }
+
+    async function submitClassify(e, ticketId) {
+      e.preventDefault();
+      const category = document.getElementById('cl-cat').value;
+      const subcategory = document.getElementById('cl-sub').value;
+      const priorityCode = document.getElementById('cl-prio').value;
+
+      if (!priorityCode) {
+        toast('Por favor, elija una prioridad definitiva.');
+        return false;
+      }
+
+      const res = await fetch('/api/tickets/classify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticketId, category, subcategory, itService: '', priorityCode })
+      });
+      const data = await res.json();
+      toast(data.message);
+      await loadState();
+      return false;
+    }
+
+    async function submitTakeAndResolve(ticketId) {
+      if (!confirm('¿Desea tomar y dar por resuelta esta solicitud directamente?')) return;
+      const solution = prompt('Detalle opcional de la solución aplicada (o presione Aceptar):', 'Atendido y solucionado por el Administrador General');
+      if (solution === null) return;
+      try {
+        const res = await fetch('/api/tickets/take-resolve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ticketId, solution })
+        });
+        const data = await res.json();
+        toast(data.message);
+        await loadState();
+      } catch (err) {
+        toast('Error al resolver solicitud: ' + err.message);
+      }
+    }
+
+    async function submitAssignJp(e, ticketId) {
+      e.preventDefault();
+      const jpUserId = document.getElementById('as-jp').value;
+      if (!jpUserId) {
+        toast('Debe seleccionar un Jefe de Prácticas de la lista.');
+        return false;
+      }
+      const taskInstructions = document.getElementById('as-inst').value.trim();
+      const res = await fetch('/api/tickets/assign-jp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticketId, jpUserId, taskInstructions })
+      });
+      const data = await res.json();
+      toast(data.message);
+      await loadState();
+      return false;
+    }
+
+    async function submitProgress(e, ticketId, finishTask) {
+      if (e) e.preventDefault();
+      const content = document.getElementById('jp-prog').value;
+      const res = await fetch('/api/tickets/progress', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticketId, content, finishTask })
+      });
+      const data = await res.json();
+      toast(data.message);
+      await loadState();
+      return false;
+    }
+
+    async function submitCloseTicket(e, ticketId) {
+      e.preventDefault();
+      const solutionSummary = document.getElementById('sol-sum').value;
+      const solutionDetails = document.getElementById('sol-det').value;
+      const res = await fetch('/api/tickets/solution-close', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticketId, solutionSummary, solutionDetails })
+      });
+      const data = await res.json();
+      toast(data.message);
+      await loadState();
+      return false;
+    }
+
+    async function createOrAssignUser(e) {
+      e.preventDefault();
+      const email = document.getElementById('new-user-email').value.trim();
+      const role = document.getElementById('new-user-role').value;
+      try {
+        const res = await fetch('/api/users/create', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, role })
+        });
+        const data = await res.json();
+        toast(data.message);
+        document.getElementById('new-user-email').value = '';
+        await loadState();
+      } catch (err) {
+        toast('Error al registrar usuario: ' + err.message);
+      }
+      return false;
+    }
+
+    async function toggleUser(userId) {
+      const res = await fetch('/api/users/toggle-active', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId })
+      });
+      const data = await res.json();
+      toast(data.message);
+      await loadState();
+    }
+
+    async function changeUserRole(userId, newRole) {
+      const roleName = newRole === 'admin_general' ? 'Administrador General' : (newRole === 'jefe_practicas' ? 'Jefe de Prácticas (JP)' : 'Solicitante Universitario');
+      if (!confirm(`¿Desea cambiar el rol de este usuario a "${roleName}"?`)) {
+        await loadState();
+        return;
+      }
+      try {
+        const res = await fetch('/api/users/change-role', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId, newRole })
+        });
+        const data = await res.json();
+        toast(data.message || 'Rol actualizado correctamente.');
+        await loadState();
+      } catch (err) {
+        toast('Error al cambiar rol: ' + err.message);
+        await loadState();
+      }
+    }
+
+    async function clearAuditLog() {
+      if (!confirm('¿Está seguro de que desea limpiar todos los registros de entrada?')) return;
+      try {
+        const res = await fetch('/api/audit/clear', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' }
+        });
+        const data = await res.json();
+        toast(data.message || 'Registros limpiados con éxito.');
+        await loadState();
+      } catch (err) {
+        toast('Error al limpiar registros: ' + err.message);
+      }
+    }
+
+    function exportAuditExcel() {
+      const logs = STATE.auditLogs || [];
+      if (logs.length === 0) {
+        toast('No hay registros de entrada para exportar.');
+        return;
+      }
+      const header = ['Fecha y Hora', 'Quien Entra / Usuario', 'Rol', 'Registro'];
+      const rows = logs.map(a => [
+        '"' + (a.createdAt || '').replace(/"/g, '""') + '"',
+        '"' + (a.userName || '').replace(/"/g, '""') + '"',
+        '"' + (a.userRole || '').replace(/"/g, '""') + '"',
+        '"' + (a.affectedRecord || '').replace(/"/g, '""') + '"'
+      ].join(';'));
+      const csv = '\uFEFF' + header.join(';') + '\n' + rows.join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Registro_Entrada_TIDESK_UNDC_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+    }
+
+    function exportCsv() {
+      const header = ['Codigo', 'Solicitante', 'Titulo', 'Categoria', 'Prioridad', 'Estado', 'Responsable', 'Fecha'];
+      const rows = STATE.tickets.map(t => [t.code, t.requesterName, '"' + t.title.replace(/"/g, '""') + '"', t.category, t.priorityName, t.statusName, t.assignedJpName, t.createdAt].join(','));
+      const csv = '\uFEFF' + header.join(',') + '\n' + rows.join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'Reporte_TIDESK_UNDC.csv';
+      a.click();
+    }
+
+    checkAuthUrlParams();
+    procesarRetornoDeGoogle();
+    loadState();
+  </script>
+</body>
+</html>

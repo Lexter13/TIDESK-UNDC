@@ -1,0 +1,32 @@
+# ============================================================================
+# TIDESK — C# ASP.NET Core 10 LTS + Angular 22 + PostgreSQL 18 (.gitignore)
+# ============================================================================
+
+# Secretos y configuraciones locales de entorno (Prohibido subir secretos al repositorio)
+backend/API/appsettings.Development.json
+backend/API/appsettings.Production.json
+.env
+*.pfx
+*.key
+storage/install.token
+
+# Compilación .NET / C#
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+TestResults/
+
+# Almacenamiento privado de evidencias fotográficas
+backend/API/PrivateStorage/Evidences/*
+!backend/API/PrivateStorage/Evidences/.gitkeep
+
+# Angular / Node.js (herramientas de compilación frontend)
+frontend/node_modules/
+frontend/.angular/
+npm-debug.log*
+
+# Sistema Operativo
+.DS_Store
+Thumbs.db
