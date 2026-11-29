@@ -1143,16 +1143,16 @@
         } else if (u.role === 'jefe_practicas' && t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO') {
           actionsHtml = `
             <div class="card">
-              <div class="card-head"><h3>Registrar Avance Técnico o Informar Fin de Trabajo a Justino</h3></div>
-              <p style="margin-bottom:12px;"><strong>Instrucciones encargadas por Justino:</strong> ${t.taskInstructions || 'Atender incidencia reportada'}</p>
+              <div class="card-head"><h3>Atención de Solicitud Asignada</h3></div>
+              <p style="margin-bottom:12px;"><strong>Instrucción / Tarea encargada:</strong> ${t.taskInstructions || 'Atender incidencia reportada'}</p>
               <form onsubmit="return submitProgress(event, ${t.id}, false)" style="margin-bottom:12px;">
                 <div class="form-group">
-                  <label class="form-label">Detalle del Avance, Observación o Resultado *</label>
-                  <textarea id="jp-prog" rows="3" class="form-input" placeholder="Describa las acciones realizadas en campo" required></textarea>
+                  <label class="form-label">Detalle del Avance o Solución Aplicada *</label>
+                  <textarea id="jp-prog" rows="3" class="form-input" placeholder="Describa el trabajo realizado o la solución aplicada" required></textarea>
                 </div>
                 <div style="display:flex; gap:10px;">
                   <button type="submit" class="btn btn-action">Registrar Avance Parcial</button>
-                  <button type="button" class="btn btn-yellow" onclick="submitProgress(event, ${t.id}, true)">Indicar Trabajo Terminado y Enviar a Justino</button>
+                  <button type="button" class="btn btn-green" onclick="submitProgress(event, ${t.id}, true)">✓ Marcar Trabajo Concluido y Cerrar Solicitud</button>
                 </div>
               </form>
             </div>

@@ -985,12 +985,16 @@ namespace Tidesk.LocalServer
                         if (finishTask && role == "jefe_practicas")
                         {
                             ticket["jpCompletionSummary"] = content;
-                            ticket["statusCode"] = "TRABAJO_JP_TERMINADO";
-                            ticket["statusName"] = "Trabajo JP terminado (Por verificar)";
-                            ticket["publicStatus"] = "En verificación final";
-                            AddTicketHistory(ticket, Convert.ToString(user["fullName"]), "Jefe de Prácticas", "TAREA_JP_TERMINADA",
-                                "JP informó término de trabajo y envió resultado a Justino: " + content);
-                            AppendAudit(Convert.ToString(user["fullName"]), "jefe_practicas", "TAREA_JP_TERMINADA", Convert.ToString(ticket["code"]), content);
+                            ticket["statusCode"] = "CERRADO";
+                            ticket["statusName"] = "Cerrado / Resuelto";
+                            ticket["publicStatus"] = "Atendido y resuelto";
+                            ticket["solutionSummary"] = string.IsNullOrEmpty(content) ? "Trabajo finalizado y resuelto por el Jefe de Prácticas (JP)." : content;
+                            ticket["resolvedAt"] = now;
+                            ticket["closedAt"] = now;
+
+                            AddTicketHistory(ticket, Convert.ToString(user["fullName"]), "Jefe de Prácticas", "TERMINO_TRABAJO_JP",
+                                "El Jefe de Prácticas completó la atención y cerró el ticket: " + (string.IsNullOrEmpty(content) ? "Trabajo concluido" : content));
+                            AppendAudit(Convert.ToString(user["fullName"]), "jefe_practicas", "TERMINO_TRABAJO_JP", Convert.ToString(ticket["code"]), content);
                         }
                         else
                         {
@@ -1006,7 +1010,7 @@ namespace Tidesk.LocalServer
                         ticket["updatedAt"] = now;
                         SaveDatabase();
 
-                        WriteJson(stream, 200, new { message = finishTask ? "Trabajo marcado como terminado y enviado a revisión de Justino." : "Avance registrado correctamente." }, null);
+                        WriteJson(stream, 200, new { message = finishTask ? "Trabajo concluido. La solicitud ha sido resuelta y cerrada exitosamente." : "Avance registrado correctamente." }, null);
                         return;
                     }
                 }
