@@ -1699,8 +1699,36 @@ namespace Tidesk.LocalServer
                     user["auth_provider"] = "google";
                     user["email_verified"] = true;
                     if (!string.IsNullOrEmpty(picture)) user["profile_picture"] = picture;
-                    if (string.IsNullOrEmpty(Convert.ToString(user["fullName"])) && !string.IsNullOrEmpty(fullName))
+                    
+                    // Si Google entrega el nombre real del usuario institucional, actualizarlo siempre
+                    if (!string.IsNullOrEmpty(fullName))
+                    {
+                        string oldName = Convert.ToString(user["fullName"]);
                         user["fullName"] = fullName;
+
+                        // Si el usuario tenía asignaciones o solicitudes registradas con su nombre temporal/antiguo, sincronizarlas
+                        string userIdStr = Convert.ToString(user["id"]);
+                        var tickets = ToDictList(_db["tickets"]);
+                        bool modifiedTickets = false;
+                        foreach (var tk in tickets)
+                        {
+                            if (Convert.ToString(tk["requesterId"]) == userIdStr && Convert.ToString(tk["requesterName"]) != fullName)
+                            {
+                                tk["requesterName"] = fullName;
+                                modifiedTickets = true;
+                            }
+                            if (Convert.ToString(tk["assignedJpId"]) == userIdStr)
+                            {
+                                string roleStr = Convert.ToString(user["role"]);
+                                string label = roleStr == "admin_general" ? fullName + " (Administrador General)" : fullName;
+                                if (Convert.ToString(tk["assignedJpName"]) != label)
+                                {
+                                    tk["assignedJpName"] = label;
+                                    modifiedTickets = true;
+                                }
+                            }
+                        }
+                    }
                     user["last_login_at"] = now;
                     user["failedAttempts"] = 0;
 
