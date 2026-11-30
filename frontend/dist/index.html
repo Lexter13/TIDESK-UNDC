@@ -1045,6 +1045,60 @@
       }
 
       if (STATE.activeTab === 'solicitudes') {
+        if (u.role === 'jefe_practicas') {
+          titleEl.textContent = 'Mis Tareas Asignadas (Jefe de Prácticas)';
+          const enProceso = STATE.tickets.filter(t => t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO');
+          const resueltas = STATE.tickets.filter(t => t.statusCode === 'CERRADO');
+
+          const renderTaskRows = (list) => {
+            if (!list || list.length === 0) {
+              return '<tr><td colspan="7" style="text-align:center; padding:20px; color:#64748B;">No hay tareas en esta categoría.</td></tr>';
+            }
+            return list.map(t => `
+              <tr>
+                <td><strong>${t.code}</strong></td>
+                <td>${t.requesterName}</td>
+                <td>${t.title}</td>
+                <td>${t.location || '-'}</td>
+                <td><span class="badge b-${t.priorityCode}">${t.priorityName}</span></td>
+                <td><span class="badge b-${t.statusCode === 'CERRADO' ? 'CERRADO' : 'BAJA'}">${t.statusName}</span></td>
+                <td><button class="btn btn-action" onclick="setTab('detalle', ${t.id})">Atender / Ver</button></td>
+              </tr>
+            `).join('');
+          };
+
+          container.innerHTML = `
+            <div class="card" style="margin-bottom:20px; border-left:4px solid #1769E0;">
+              <div class="card-head" style="display:flex; justify-content:space-between; align-items:center;">
+                <h3>⏳ Tareas en Proceso (${enProceso.length})</h3>
+                <span class="badge b-BAJA">Atención Activa</span>
+              </div>
+              <p style="font-size:13px; color:#64748B; margin-bottom:12px;">Solicitudes asignadas que requieren atención, avance técnico o resolución en campo.</p>
+              <div style="overflow-x:auto;">
+                <table class="table">
+                  <thead><tr><th>Código</th><th>Solicitante</th><th>Título</th><th>Ubicación</th><th>Prioridad</th><th>Estado</th><th>Acción</th></tr></thead>
+                  <tbody>${renderTaskRows(enProceso)}</tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card" style="border-left:4px solid #16A34A;">
+              <div class="card-head" style="display:flex; justify-content:space-between; align-items:center;">
+                <h3>✅ Tareas Resueltas / Concluidas (${resueltas.length})</h3>
+                <span class="badge b-RESUELTO">Atención Finalizada</span>
+              </div>
+              <p style="font-size:13px; color:#64748B; margin-bottom:12px;">Historial de solicitudes resueltas satisfactoriamente por tu gestión técnica.</p>
+              <div style="overflow-x:auto;">
+                <table class="table">
+                  <thead><tr><th>Código</th><th>Solicitante</th><th>Título</th><th>Ubicación</th><th>Prioridad</th><th>Estado</th><th>Acción</th></tr></thead>
+                  <tbody>${renderTaskRows(resueltas)}</tbody>
+                </table>
+              </div>
+            </div>
+          `;
+          return;
+        }
+
         titleEl.textContent = 'Gestión de Solicitudes';
         const rows = STATE.tickets.map(t => `
           <tr>
