@@ -784,7 +784,7 @@ namespace Tidesk.LocalServer
                         newTicket["subcategory"] = "—";
                         newTicket["itService"] = "—";
                         newTicket["assignedJpId"] = "";
-                        newTicket["assignedJpName"] = "Sin asignar (Bandeja de Justino)";
+                        newTicket["assignedJpName"] = "Sin asignar (Bandeja General)";
                         newTicket["taskInstructions"] = "";
                         newTicket["jpCompletionSummary"] = "";
                         newTicket["solutionSummary"] = "";
@@ -814,7 +814,7 @@ namespace Tidesk.LocalServer
                         var user = GetSessionUser(sessionId);
                         if (user == null || Convert.ToString(user["role"]) != "admin_general")
                         {
-                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo Justino (Administrador General) puede clasificar solicitudes y modificar prioridades." }, null);
+                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Administrador General puede clasificar solicitudes y modificar prioridades." }, null);
                             return;
                         }
 
@@ -850,7 +850,7 @@ namespace Tidesk.LocalServer
                             "Categoría: " + category + " | Prioridad: " + prioName);
                         SaveDatabase();
 
-                        WriteJson(stream, 200, new { message = "Solicitud clasificada y prioridad definitiva actualizada por Justino." }, null);
+                        WriteJson(stream, 200, new { message = "Solicitud clasificada y prioridad definitiva actualizada." }, null);
                         return;
                     }
                 }
@@ -906,7 +906,7 @@ namespace Tidesk.LocalServer
                         var user = GetSessionUser(sessionId);
                         if (user == null || Convert.ToString(user["role"]) != "admin_general")
                         {
-                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo Justino puede asignar o reasignar Jefes de Prácticas." }, null);
+                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Administrador General puede asignar o reasignar Jefes de Prácticas." }, null);
                             return;
                         }
 
@@ -966,7 +966,7 @@ namespace Tidesk.LocalServer
                         string role = Convert.ToString(user["role"]);
                         if (role == "jefe_practicas" && Convert.ToString(ticket["assignedJpId"]) != Convert.ToString(user["id"]))
                         {
-                            WriteJson(stream, 403, new { message = "Restricción: Un JP solo puede intervenir en tickets asignados por Justino." }, null);
+                            WriteJson(stream, 403, new { message = "Restricción: Un JP solo puede intervenir en tickets que le han sido asignados." }, null);
                             return;
                         }
 
@@ -1023,7 +1023,7 @@ namespace Tidesk.LocalServer
                         var user = GetSessionUser(sessionId);
                         if (user == null || Convert.ToString(user["role"]) != "admin_general")
                         {
-                            WriteJson(stream, 403, new { message = "Regla crítica: JUSTINO es el único usuario autorizado para registrar la solución definitiva y cerrar tickets." }, null);
+                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Administrador General puede registrar la solución definitiva y cerrar tickets." }, null);
                             return;
                         }
 
@@ -1051,12 +1051,12 @@ namespace Tidesk.LocalServer
                         ticket["updatedAt"] = now;
 
                         AddTicketHistory(ticket, Convert.ToString(user["fullName"]), "Administrador General", "SOLUCION_Y_CIERRE_DEFINITIVO",
-                            "Solución definitiva registrada y ticket cerrado por Justino: " + solutionSummary);
+                            "Solución definitiva registrada y ticket cerrado: " + solutionSummary);
                         AppendAudit(Convert.ToString(user["fullName"]), "admin_general", "CIERRE_DEFINITIVO_TICKET", Convert.ToString(ticket["code"]),
                             "Solución: " + solutionSummary);
                         SaveDatabase();
 
-                        WriteJson(stream, 200, new { message = "Solución definitiva registrada y ticket " + ticket["code"] + " cerrado definitivamente por Justino." }, null);
+                        WriteJson(stream, 200, new { message = "Solución definitiva registrada y ticket " + ticket["code"] + " cerrado exitosamente." }, null);
                         return;
                     }
                 }

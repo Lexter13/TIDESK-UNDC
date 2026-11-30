@@ -1002,7 +1002,7 @@
       }
 
       if (STATE.activeTab === 'dashboard') {
-        titleEl.textContent = u.role === 'admin_general' ? 'Dashboard General de Soporte — Justino' : 'Dashboard de Mis Tareas Asignadas — JP';
+        titleEl.textContent = u.role === 'admin_general' ? 'Dashboard General de Soporte — ' + u.fullName : 'Dashboard de Mis Tareas Asignadas — JP';
         const total = STATE.tickets.length;
         const pend = STATE.tickets.filter(t => t.statusCode === 'PENDIENTE').length;
         const aten = STATE.tickets.filter(t => ['ASIGNADO', 'EN_ATENCION', 'TRABAJO_JP_TERMINADO'].includes(t.statusCode)).length;
@@ -1023,7 +1023,7 @@
         container.innerHTML = `
           <div class="welcome-hero">
             <div>
-              <h2>${u.role === 'admin_general' ? 'Panel de Supervisión General — Justino' : 'Panel Operativo — ' + u.fullName}</h2>
+              <h2>${u.role === 'admin_general' ? 'Panel de Supervisión General — ' + u.fullName : 'Panel Operativo — ' + u.fullName}</h2>
               <p>${STATE.dbStatus}</p>
             </div>
           </div>
@@ -1031,7 +1031,7 @@
             <div class="kpi-card"><div class="lbl">Total Solicitudes</div><div class="val">${total}</div><div class="sub" style="color:#1769E0;">En base de datos</div></div>
             <div class="kpi-card"><div class="lbl">Pendientes</div><div class="val">${pend}</div><div class="sub" style="color:#785600;">Por clasificar/asignar</div></div>
             <div class="kpi-card"><div class="lbl">En Atención / Verificación</div><div class="val">${aten}</div><div class="sub" style="color:#1769E0;">Seguimiento activo</div></div>
-            <div class="kpi-card"><div class="lbl">Cerrados Definitivamente</div><div class="val">${cerr}</div><div class="sub" style="color:#009B60;">Cerrados por Justino</div></div>
+            <div class="kpi-card"><div class="lbl">Cerrados Definitivamente</div><div class="val">${cerr}</div><div class="sub" style="color:#009B60;">Resueltos y concluidos</div></div>
           </div>
           <div class="card">
             <div class="card-head"><h3>Bandeja de Solicitudes</h3></div>
@@ -1250,7 +1250,7 @@
             <p style="margin-top:6px;"><strong>Descripción:</strong> ${t.description}</p>
             <p style="margin-top:6px;"><strong>Clasificación:</strong> ${t.category} › ${t.subcategory} &nbsp;|&nbsp; <strong>Responsable JP:</strong> ${t.assignedJpName}</p>
             ${t.statusCode === 'INVALIDADO' ? `<div style="margin-top:12px; padding:12px; background:#FEE2E2; border:1px solid #FCA5A5; border-radius:8px; color:#991B1B;"><strong>Ticket Invalidado por el Usuario:</strong> Esta solicitud fue desistida por el solicitante y ya no continuará en atención.</div>` : ''}
-            ${t.solutionSummary ? `<div style="margin-top:12px; padding:12px; background:#D1FAE5; border-radius:8px; color:#065F46;"><strong>Solución Definitiva (Justino):</strong> ${t.solutionSummary}</div>` : ''}
+            ${t.solutionSummary ? `<div style="margin-top:12px; padding:12px; background:#D1FAE5; border-radius:8px; color:#065F46;"><strong>Solución Registrada:</strong> ${t.solutionSummary}</div>` : ''}
           </div>
           ${actionsHtml}
           <div class="card">
