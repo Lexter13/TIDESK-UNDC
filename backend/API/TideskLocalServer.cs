@@ -863,12 +863,11 @@ namespace Tidesk.LocalServer
                         var user = GetSessionUser(sessionId);
                         if (user == null || Convert.ToString(user["role"]) != "admin_general")
                         {
-                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Administrador General puede tomar y resolver solicitudes directamente." }, null);
+                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Administrador General puede tomar solicitudes." }, null);
                             return;
                         }
 
                         int ticketId = Convert.ToInt32(input["ticketId"]);
-                        string solution = GetStr(input, "solution").Trim();
 
                         var ticket = FindTicket(ticketId);
                         if (ticket == null) { WriteJson(stream, 404, new { message = "Ticket no encontrado." }, null); return; }
@@ -878,22 +877,19 @@ namespace Tidesk.LocalServer
 
                         ticket["assignedJpId"] = Convert.ToString(user["id"]);
                         ticket["assignedJpName"] = adminName + " (Administrador General)";
-                        ticket["statusCode"] = "CERRADO";
-                        ticket["statusName"] = "Cerrado / Resuelto";
-                        ticket["publicStatus"] = "Atendido y resuelto";
-                        ticket["solutionSummary"] = string.IsNullOrEmpty(solution) ? "Atendido y solucionado directamente por el Administrador General." : solution;
-                        ticket["resolvedAt"] = now;
-                        ticket["closedAt"] = now;
+                        ticket["statusCode"] = "EN_ATENCION";
+                        ticket["statusName"] = "En atención por Administrador";
+                        ticket["publicStatus"] = "En atención";
                         ticket["updatedAt"] = now;
 
-                        AddTicketHistory(ticket, adminName, "Administrador General", "ATENCION_Y_RESOLUCION_DIRECTA",
-                            string.IsNullOrEmpty(solution) ? "Solicitud tomada y resuelta directamente por el Administrador General." : "Resuelto por Administrador General: " + solution);
+                        AddTicketHistory(ticket, adminName, "Administrador General", "SOLICITUD_TOMADA_POR_ADMIN",
+                            "La solicitud fue tomada directamente por el Administrador General (" + adminName + ") para su atención directa.");
 
-                        AppendAudit(adminName, "admin_general", "ATENCION_Y_RESOLUCION_DIRECTA",
-                            Convert.ToString(ticket["code"]), "Ticket resuelto directamente por el Administrador General");
+                        AppendAudit(adminName, "admin_general", "SOLICITUD_TOMADA_POR_ADMIN",
+                            Convert.ToString(ticket["code"]), "Solicitud tomada para atención directa por el Administrador General");
                         SaveDatabase();
 
-                        WriteJson(stream, 200, new { message = "Solicitud tomada y marcada como resulta exitosamente." }, null);
+                        WriteJson(stream, 200, new { message = "Solicitud tomada para tu atención directa. Ya puedes registrar avances o cerrarla." }, null);
                         return;
                     }
                 }
@@ -982,19 +978,20 @@ namespace Tidesk.LocalServer
                         comments.Add(com);
                         ticket["comments"] = comments;
 
-                        if (finishTask && role == "jefe_practicas")
+                        if (finishTask)
                         {
                             ticket["jpCompletionSummary"] = content;
                             ticket["statusCode"] = "CERRADO";
                             ticket["statusName"] = "Cerrado / Resuelto";
                             ticket["publicStatus"] = "Atendido y resuelto";
-                            ticket["solutionSummary"] = string.IsNullOrEmpty(content) ? "Trabajo finalizado y resuelto por el Jefe de Prácticas (JP)." : content;
+                            ticket["solutionSummary"] = string.IsNullOrEmpty(content) ? "Trabajo finalizado y resuelto por " + Convert.ToString(user["fullName"]) + "." : content;
                             ticket["resolvedAt"] = now;
                             ticket["closedAt"] = now;
 
-                            AddTicketHistory(ticket, Convert.ToString(user["fullName"]), "Jefe de Prácticas", "TERMINO_TRABAJO_JP",
-                                "El Jefe de Prácticas completó la atención y cerró el ticket: " + (string.IsNullOrEmpty(content) ? "Trabajo concluido" : content));
-                            AppendAudit(Convert.ToString(user["fullName"]), "jefe_practicas", "TERMINO_TRABAJO_JP", Convert.ToString(ticket["code"]), content);
+                            string actorLabel = role == "admin_general" ? "Administrador General" : "Jefe de Prácticas";
+                            AddTicketHistory(ticket, Convert.ToString(user["fullName"]), actorLabel, "TERMINO_Y_CIERRE_TRABAJO",
+                                "Atención completada y ticket cerrado: " + (string.IsNullOrEmpty(content) ? "Trabajo concluido" : content));
+                            AppendAudit(Convert.ToString(user["fullName"]), role, "TERMINO_Y_CIERRE_TRABAJO", Convert.ToString(ticket["code"]), content);
                         }
                         else
                         {

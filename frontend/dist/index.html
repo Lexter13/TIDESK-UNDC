@@ -1135,9 +1135,89 @@
 
         let actionsHtml = '';
         if (u.role === 'admin_general' && t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO') {
+          const isAssignedToMe = String(t.assignedJpId) === String(u.id);
+          const isAssignedToJp = t.assignedJpId && !isAssignedToMe;
+
+          let step2Html = '';
+          if (isAssignedToMe) {
+            // El administrador tomó la solicitud y ahora tiene el panel de atención operativa (igual que el JP)
+            step2Html = `
+              <div class="card" style="border-left:4px solid #16A34A;">
+                <div class="card-head">
+                  <h3>2. Atención Operativa Directa</h3>
+                  <span class="badge b-RESUELTO">Tomada por ti</span>
+                </div>
+                <p style="margin-bottom:12px; color:#15803D;"><strong>Estado:</strong> Estás a cargo de esta solicitud como Administrador General.</p>
+                <form onsubmit="return submitProgress(event, ${t.id}, false)" style="margin-bottom:12px;">
+                  <div class="form-group">
+                    <label class="form-label">Detalle del Avance o Solución Aplicada *</label>
+                    <textarea id="jp-prog" rows="3" class="form-input" placeholder="Describa el trabajo realizado o la solución aplicada" required></textarea>
+                  </div>
+                  <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <button type="submit" class="btn btn-action">Registrar Avance Parcial</button>
+                    <button type="button" class="btn btn-green" onclick="submitProgress(event, ${t.id}, true)">✓ Marcar Trabajo Concluido y Cerrar Solicitud</button>
+                  </div>
+                </form>
+              </div>
+            `;
+          } else if (isAssignedToJp) {
+            // La solicitud ya fue derivada a un JP
+            step2Html = `
+              <div class="card" style="border-left:4px solid #3B82F6;">
+                <div class="card-head">
+                  <h3>2. Estado de Asignación a JP</h3>
+                  <span class="badge b-BAJA">Derivado a JP</span>
+                </div>
+                <div style="background:#EFF6FF; border:1px solid #BFDBFE; border-radius:8px; padding:16px; margin-bottom:14px;">
+                  <h4 style="color:#1E40AF; margin:0 0 6px 0; font-size:14px;">Solicitud Derivada a Jefe de Prácticas</h4>
+                  <p style="font-size:13px; color:#1D4ED8; margin-bottom:8px;">
+                    <strong>JP Asignado:</strong> ${t.assignedJpName}<br>
+                    <strong>Instrucción encargada:</strong> ${t.taskInstructions || 'Atención de incidencia técnica'}
+                  </p>
+                  <p style="font-size:12px; color:#3B82F6; margin:0;">
+                    El Jefe de Prácticas atenderá y cerrará directamente este ticket desde su panel de tareas.
+                  </p>
+                </div>
+                <button type="button" class="btn btn-outline" style="font-size:12px;" onclick="submitTakeTicket(${t.id})">
+                  ↩ Reclamar y tomar para mi propia atención directa
+                </button>
+              </div>
+            `;
+          } else {
+            // La solicitud aún no ha sido asignada a nadie
+            const jps = (STATE.users || []).filter(x => x.role === 'jefe_practicas' && x.isActive).map(j => `<option value="${j.id}">${j.fullName} (${j.email})</option>`).join('');
+            step2Html = `
+              <div class="card">
+                <div class="card-head"><h3>2. Resolución o Asignación a JP</h3></div>
+                
+                <div style="background:#F0FDF4; border:1px solid #BBF7D0; border-radius:8px; padding:14px; margin-bottom:16px;">
+                  <h4 style="color:#166534; margin:0 0 6px 0; font-size:14px;">Atención Directa por Administrador</h4>
+                  <p style="font-size:12.5px; color:#15803D; margin-bottom:10px;">Toma la solicitud bajo tu responsabilidad para registrar avances y cerrarla tú mismo.</p>
+                  <button type="button" class="btn btn-green" style="width:100%;" onclick="submitTakeTicket(${t.id})">
+                    ✋ Tomar Solicitud para mi Atención
+                  </button>
+                </div>
+
+                <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:14px;">
+                  <h4 style="color:#1E293B; margin:0 0 6px 0; font-size:14px;">Derivar / Asignar a Jefe de Prácticas</h4>
+                  <form onsubmit="return submitAssignJp(event, ${t.id})">
+                    <div class="form-group">
+                      <label class="form-label">Seleccionar JP *</label>
+                      <select id="as-jp" class="form-input" required>${jps}</select>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Instrucción para el JP (Opcional)</label>
+                      <input id="as-inst" class="form-input" value="${t.taskInstructions || ''}" placeholder="Opcional: indicación o detalle especial de atención" />
+                    </div>
+                    <button type="submit" class="btn btn-action" style="width:100%;">Asignar a JP</button>
+                  </form>
+                </div>
+              </div>
+            `;
+          }
+
           const cats = (STATE.catalogs.categories || []).map(c => `<option value="${c.name}" ${c.name === t.category ? 'selected' : ''}>${c.name}</option>`).join('');
           const subs = (STATE.catalogs.subcategories || []).map(s => `<option value="${s.name}" ${s.name === t.subcategory ? 'selected' : ''}>${s.name}</option>`).join('');
-          const jps = (STATE.users || []).filter(x => x.role === 'jefe_practicas' && x.isActive).map(j => `<option value="${j.id}">${j.fullName} (${j.email})</option>`).join('');
 
           actionsHtml = `
             <div class="grid-2">
@@ -1166,32 +1246,7 @@
                 </form>
               </div>
 
-              <div class="card">
-                <div class="card-head"><h3>2. Resolución o Asignación a JP</h3></div>
-                
-                <div style="background:#F0FDF4; border:1px solid #BBF7D0; border-radius:8px; padding:14px; margin-bottom:16px;">
-                  <h4 style="color:#166534; margin:0 0 6px 0; font-size:14px;">Atención Directa por Administrador</h4>
-                  <p style="font-size:12.5px; color:#15803D; margin-bottom:10px;">Resuelve y cierra la solicitud directamente bajo tu gestión técnica.</p>
-                  <button type="button" class="btn btn-green" style="width:100%;" onclick="submitTakeAndResolve(${t.id})">
-                    ✓ Tomar y Resolver Solicitud Directamente
-                  </button>
-                </div>
-
-                <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:14px;">
-                  <h4 style="color:#1E293B; margin:0 0 6px 0; font-size:14px;">Derivar / Asignar a Jefe de Prácticas</h4>
-                  <form onsubmit="return submitAssignJp(event, ${t.id})">
-                    <div class="form-group">
-                      <label class="form-label">Seleccionar JP *</label>
-                      <select id="as-jp" class="form-input" required>${jps}</select>
-                    </div>
-                    <div class="form-group">
-                      <label class="form-label">Instrucción para el JP (Opcional)</label>
-                      <input id="as-inst" class="form-input" value="${t.taskInstructions || ''}" placeholder="Opcional: indicación o detalle especial de atención" />
-                    </div>
-                    <button type="submit" class="btn btn-action" style="width:100%;">Asignar a JP</button>
-                  </form>
-                </div>
-              </div>
+              ${step2Html}
             </div>
           `;
         } else if (u.role === 'jefe_practicas' && t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO') {
@@ -1611,21 +1666,19 @@
       return false;
     }
 
-    async function submitTakeAndResolve(ticketId) {
-      if (!confirm('¿Desea tomar y dar por resuelta esta solicitud directamente?')) return;
-      const solution = prompt('Detalle opcional de la solución aplicada (o presione Aceptar):', 'Atendido y solucionado por el Administrador General');
-      if (solution === null) return;
+    async function submitTakeTicket(ticketId) {
+      if (!confirm('¿Desea tomar esta solicitud bajo su propia atención directa?')) return;
       try {
         const res = await fetch('/api/tickets/take-resolve', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ticketId, solution })
+          body: JSON.stringify({ ticketId })
         });
         const data = await res.json();
         toast(data.message);
         await loadState();
       } catch (err) {
-        toast('Error al resolver solicitud: ' + err.message);
+        toast('Error al tomar solicitud: ' + err.message);
       }
     }
 
