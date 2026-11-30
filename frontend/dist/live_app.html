@@ -660,6 +660,9 @@
       activeTab: 'dashboard',
       selectedTicketId: null,
       reportFilterStatus: 'TODOS',
+      reportFilterLocationType: 'TODOS',
+      reportFilterLocationSpecific: 'TODOS',
+      reportFilterCategory: 'TODOS',
       reportSearchQuery: ''
     };
 
@@ -1538,25 +1541,67 @@
         const invalidados = STATE.tickets.filter(t => t.statusCode === 'INVALIDADO').length;
         const tasaResolucion = total > 0 ? Math.round((resueltos / total) * 100) : 0;
 
-        // Filtrado de reportes
+        // Filtrado multicriterio de reportes (estado, tipo de ambiente, ambiente específico, categoría, búsqueda)
         const filteredTickets = STATE.tickets.filter(t => {
           if (STATE.reportFilterStatus === 'RESUELTOS' && t.statusCode !== 'CERRADO') return false;
           if (STATE.reportFilterStatus === 'ACTIVOS' && (t.statusCode === 'CERRADO' || t.statusCode === 'INVALIDADO')) return false;
           if (STATE.reportFilterStatus === 'INVALIDADOS' && t.statusCode !== 'INVALIDADO') return false;
+
+          const loc = (t.location || '').toLowerCase();
+          if (STATE.reportFilterLocationType && STATE.reportFilterLocationType !== 'TODOS') {
+            if (STATE.reportFilterLocationType === 'Laboratorio' && !loc.includes('laboratorio') && !loc.includes('lab')) return false;
+            if (STATE.reportFilterLocationType === 'Aula' && !loc.includes('aula') && !loc.includes('salón') && !loc.includes('salon')) return false;
+            if (STATE.reportFilterLocationType === 'Oficina' && !loc.includes('oficina') && !loc.includes('posgrado') && !loc.includes('departamento') && !loc.includes('facultad') && !loc.includes('escuela') && !loc.includes('investigación')) return false;
+          }
+
+          if (STATE.reportFilterLocationSpecific && STATE.reportFilterLocationSpecific !== 'TODOS') {
+            const spec = STATE.reportFilterLocationSpecific.toLowerCase();
+            if (!loc.includes(spec)) return false;
+          }
+
+          if (STATE.reportFilterCategory && STATE.reportFilterCategory !== 'TODOS') {
+            if ((t.category || '') !== STATE.reportFilterCategory) return false;
+          }
+
           if (STATE.reportSearchQuery) {
             const q = STATE.reportSearchQuery.toLowerCase();
             const match = (t.code || '').toLowerCase().includes(q) ||
                           (t.title || '').toLowerCase().includes(q) ||
                           (t.requesterName || '').toLowerCase().includes(q) ||
+                          (t.location || '').toLowerCase().includes(q) ||
+                          (t.category || '').toLowerCase().includes(q) ||
+                          (t.subcategory || '').toLowerCase().includes(q) ||
                           (t.assignedJpName || '').toLowerCase().includes(q);
             if (!match) return false;
           }
           return true;
         });
 
+        // Opciones dinámicas para ambientes específicos según el tipo seleccionado
+        const specificOptions = STATE.reportFilterLocationType === 'Aula'
+          ? ['Aula 1', 'Aula 2', 'Aula 3', 'Aula 4', 'Aula 5']
+          : (STATE.reportFilterLocationType === 'Laboratorio'
+            ? ['Laboratorio 1', 'Laboratorio 2', 'Laboratorio 3', 'Laboratorio 4', 'Laboratorio 5', 'Laboratorio 6', 'Laboratorio 7', 'Laboratorio 8']
+            : (STATE.reportFilterLocationType === 'Oficina'
+              ? ['Departamento', 'Escuela', 'Investigación', 'Facultad', 'Posgrado']
+              : []));
+
+        const specificOptionsHtml = specificOptions.length > 0
+          ? `
+            <select class="form-input" style="width:auto; min-width:170px; padding:7px 12px;" onchange="STATE.reportFilterLocationSpecific=this.value; renderMainView();">
+              <option value="TODOS" ${STATE.reportFilterLocationSpecific === 'TODOS' ? 'selected' : ''}>📍 Todos los ${STATE.reportFilterLocationType}s</option>
+              ${specificOptions.map(opt => `<option value="${opt}" ${STATE.reportFilterLocationSpecific === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+            </select>
+          `
+          : '';
+
+        const catOptions = (STATE.catalogs.categories || []).map(c => 
+          `<option value="${c.name}" ${STATE.reportFilterCategory === c.name ? 'selected' : ''}>${c.name}</option>`
+        ).join('');
+
         const rows = filteredTickets.length > 0
           ? filteredTickets.map(t => buildTicketRowHtml(t, true, true, true, 'Ver Detalle')).join('')
-          : '<tr><td colspan="8" style="text-align:center; padding:24px; color:#64748B;">No se encontraron registros con el filtro seleccionado.</td></tr>';
+          : '<tr><td colspan="8" style="text-align:center; padding:24px; color:#64748B;">No se encontraron registros con los filtros seleccionados.</td></tr>';
 
         container.innerHTML = `
           <div class="kpi-grid-4">
@@ -1582,20 +1627,64 @@
             </div>
           </div>
 
-          <div class="filter-toolbar">
-            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; flex:1;">
-              <strong style="font-size:13px; color:#001C45;">Filtrar Reporte:</strong>
-              <select class="form-input" style="width:auto; min-width:170px; padding:7px 12px;" onchange="STATE.reportFilterStatus=this.value; renderMainView();">
-                <option value="TODOS" ${STATE.reportFilterStatus === 'TODOS' ? 'selected' : ''}>📋 Todos los tickets (${total})</option>
-                <option value="RESUELTOS" ${STATE.reportFilterStatus === 'RESUELTOS' ? 'selected' : ''}>✅ Solo Resueltos (${resueltos})</option>
-                <option value="ACTIVOS" ${STATE.reportFilterStatus === 'ACTIVOS' ? 'selected' : ''}>⏳ En Proceso / Pendientes (${enProceso})</option>
-                <option value="INVALIDADOS" ${STATE.reportFilterStatus === 'INVALIDADOS' ? 'selected' : ''}>🚫 Invalidados (${invalidados})</option>
-              </select>
-              <input type="search" class="form-input" style="max-width:260px; padding:7px 12px;" placeholder="🔍 Buscar por código, usuario, título..." value="${STATE.reportSearchQuery}" oninput="STATE.reportSearchQuery=this.value; renderMainView();" />
+          <div class="filter-toolbar" style="flex-direction:column; align-items:stretch; gap:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+              <div>
+                <strong style="font-size:14px; color:#001C45;">⚙️ Filtros Avanzados para Reporte y Descarga</strong>
+                <p style="font-size:12px; color:#64748B; margin:2px 0 0;">Filtra por ambiente (laboratorios, aulas, oficinas), categoría o estado antes de exportar.</p>
+              </div>
+              <button class="btn btn-green" onclick="exportExcelReport()" style="box-shadow: 0 4px 12px rgba(0,155,96,0.25); white-space:nowrap;">
+                📊 &nbsp;Descargar Excel de Resultados Filtrados (${filteredTickets.length})
+              </button>
             </div>
-            <button class="btn btn-green" onclick="exportExcelReport()" style="box-shadow: 0 4px 12px rgba(0,155,96,0.25);">
-              📊 &nbsp;Descargar Reporte Excel Ordenado (.xls)
-            </button>
+
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; background:#FFFFFF; padding:12px; border:1px solid #E2E8F0; border-radius:8px;">
+              <div style="display:flex; flex-direction:column; gap:4px;">
+                <label style="font-size:11px; font-weight:700; color:#475569; text-transform:uppercase;">Estado:</label>
+                <select class="form-input" style="width:auto; min-width:160px; padding:7px 10px;" onchange="STATE.reportFilterStatus=this.value; renderMainView();">
+                  <option value="TODOS" ${STATE.reportFilterStatus === 'TODOS' ? 'selected' : ''}>📋 Todos los estados (${total})</option>
+                  <option value="RESUELTOS" ${STATE.reportFilterStatus === 'RESUELTOS' ? 'selected' : ''}>✅ Solo Resueltos (${resueltos})</option>
+                  <option value="ACTIVOS" ${STATE.reportFilterStatus === 'ACTIVOS' ? 'selected' : ''}>⏳ En Proceso / Pendientes (${enProceso})</option>
+                  <option value="INVALIDADOS" ${STATE.reportFilterStatus === 'INVALIDADOS' ? 'selected' : ''}>🚫 Invalidados (${invalidados})</option>
+                </select>
+              </div>
+
+              <div style="display:flex; flex-direction:column; gap:4px;">
+                <label style="font-size:11px; font-weight:700; color:#475569; text-transform:uppercase;">Tipo de Ambiente / Área:</label>
+                <select class="form-input" style="width:auto; min-width:160px; padding:7px 10px;" onchange="STATE.reportFilterLocationType=this.value; STATE.reportFilterLocationSpecific='TODOS'; renderMainView();">
+                  <option value="TODOS" ${STATE.reportFilterLocationType === 'TODOS' ? 'selected' : ''}>🏢 Todas las Ubicaciones</option>
+                  <option value="Laboratorio" ${STATE.reportFilterLocationType === 'Laboratorio' ? 'selected' : ''}>🔬 Solo Laboratorios</option>
+                  <option value="Aula" ${STATE.reportFilterLocationType === 'Aula' ? 'selected' : ''}>🎓 Solo Aulas / Salones</option>
+                  <option value="Oficina" ${STATE.reportFilterLocationType === 'Oficina' ? 'selected' : ''}>🏛️ Solo Oficinas Administrativas</option>
+                </select>
+              </div>
+
+              ${specificOptionsHtml ? `
+                <div style="display:flex; flex-direction:column; gap:4px;">
+                  <label style="font-size:11px; font-weight:700; color:#475569; text-transform:uppercase;">Ambiente Específico:</label>
+                  ${specificOptionsHtml}
+                </div>
+              ` : ''}
+
+              <div style="display:flex; flex-direction:column; gap:4px;">
+                <label style="font-size:11px; font-weight:700; color:#475569; text-transform:uppercase;">Categoría:</label>
+                <select class="form-input" style="width:auto; min-width:160px; padding:7px 10px;" onchange="STATE.reportFilterCategory=this.value; renderMainView();">
+                  <option value="TODOS" ${STATE.reportFilterCategory === 'TODOS' ? 'selected' : ''}>📁 Todas las Categorías</option>
+                  ${catOptions}
+                </select>
+              </div>
+
+              <div style="display:flex; flex-direction:column; gap:4px; flex:1; min-width:200px;">
+                <label style="font-size:11px; font-weight:700; color:#475569; text-transform:uppercase;">Búsqueda libre:</label>
+                <input type="search" class="form-input" style="padding:7px 12px; width:100%;" placeholder="🔍 Buscar por código, título, solicitante, JP..." value="${STATE.reportSearchQuery}" oninput="STATE.reportSearchQuery=this.value; renderMainView();" />
+              </div>
+
+              <div style="display:flex; align-items:flex-end; padding-bottom:2px;">
+                <button type="button" class="btn btn-outline" style="padding:7px 12px; font-size:12px;" onclick="STATE.reportFilterStatus='TODOS'; STATE.reportFilterLocationType='TODOS'; STATE.reportFilterLocationSpecific='TODOS'; STATE.reportFilterCategory='TODOS'; STATE.reportSearchQuery=''; renderMainView();" title="Limpiar todos los filtros">
+                  Limpiar Filtros
+                </button>
+              </div>
+            </div>
           </div>
 
           <details class="collapsible-card" open>
@@ -1970,17 +2059,67 @@
     }
 
     function exportExcelReport() {
-      const tickets = STATE.tickets || [];
-      if (tickets.length === 0) {
+      // Tomar exactamente los tickets que coinciden con los filtros aplicados en el panel de reportes
+      const allTickets = STATE.tickets || [];
+      if (allTickets.length === 0) {
         toast('No hay solicitudes registradas para exportar.');
         return;
       }
 
-      const nowStr = new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' });
-      const resueltos = tickets.filter(t => t.statusCode === 'CERRADO').length;
-      const activos = tickets.filter(t => t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO').length;
+      const filtered = allTickets.filter(t => {
+        if (STATE.reportFilterStatus === 'RESUELTOS' && t.statusCode !== 'CERRADO') return false;
+        if (STATE.reportFilterStatus === 'ACTIVOS' && (t.statusCode === 'CERRADO' || t.statusCode === 'INVALIDADO')) return false;
+        if (STATE.reportFilterStatus === 'INVALIDADOS' && t.statusCode !== 'INVALIDADO') return false;
 
-      const rowsHtml = tickets.map((t, idx) => {
+        const loc = (t.location || '').toLowerCase();
+        if (STATE.reportFilterLocationType && STATE.reportFilterLocationType !== 'TODOS') {
+          if (STATE.reportFilterLocationType === 'Laboratorio' && !loc.includes('laboratorio') && !loc.includes('lab')) return false;
+          if (STATE.reportFilterLocationType === 'Aula' && !loc.includes('aula') && !loc.includes('salón') && !loc.includes('salon')) return false;
+          if (STATE.reportFilterLocationType === 'Oficina' && !loc.includes('oficina') && !loc.includes('posgrado') && !loc.includes('departamento') && !loc.includes('facultad') && !loc.includes('escuela') && !loc.includes('investigación')) return false;
+        }
+
+        if (STATE.reportFilterLocationSpecific && STATE.reportFilterLocationSpecific !== 'TODOS') {
+          const spec = STATE.reportFilterLocationSpecific.toLowerCase();
+          if (!loc.includes(spec)) return false;
+        }
+
+        if (STATE.reportFilterCategory && STATE.reportFilterCategory !== 'TODOS') {
+          if ((t.category || '') !== STATE.reportFilterCategory) return false;
+        }
+
+        if (STATE.reportSearchQuery) {
+          const q = STATE.reportSearchQuery.toLowerCase();
+          const match = (t.code || '').toLowerCase().includes(q) ||
+                        (t.title || '').toLowerCase().includes(q) ||
+                        (t.requesterName || '').toLowerCase().includes(q) ||
+                        (t.location || '').toLowerCase().includes(q) ||
+                        (t.category || '').toLowerCase().includes(q) ||
+                        (t.subcategory || '').toLowerCase().includes(q) ||
+                        (t.assignedJpName || '').toLowerCase().includes(q);
+          if (!match) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        toast('No hay incidencias que coincidan con los filtros seleccionados para descargar.');
+        return;
+      }
+
+      const nowStr = new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' });
+      const resueltos = filtered.filter(t => t.statusCode === 'CERRADO').length;
+      const activos = filtered.filter(t => t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO').length;
+
+      // Descripción legible del filtro para el encabezado del archivo
+      const filterSummaryParts = [];
+      if (STATE.reportFilterLocationType !== 'TODOS') filterSummaryParts.push(`Ambiente: ${STATE.reportFilterLocationType}`);
+      if (STATE.reportFilterLocationSpecific !== 'TODOS') filterSummaryParts.push(`Lugar: ${STATE.reportFilterLocationSpecific}`);
+      if (STATE.reportFilterCategory !== 'TODOS') filterSummaryParts.push(`Categoría: ${STATE.reportFilterCategory}`);
+      if (STATE.reportFilterStatus !== 'TODOS') filterSummaryParts.push(`Estado: ${STATE.reportFilterStatus}`);
+      if (STATE.reportSearchQuery) filterSummaryParts.push(`Búsqueda: "${STATE.reportSearchQuery}"`);
+      const filterSummaryText = filterSummaryParts.length > 0 ? filterSummaryParts.join(' | ') : 'Todos los registros (Sin filtros)';
+
+      const rowsHtml = filtered.map((t, idx) => {
         const isRes = t.statusCode === 'CERRADO';
         const isInv = t.statusCode === 'INVALIDADO';
         const bgRow = isRes ? '#F0FDF4' : (isInv ? '#FEF2F2' : (idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC'));
@@ -1993,7 +2132,7 @@
             <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.createdAt)}</td>
             <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold;">${escapeHtml(t.requesterName)}</td>
             <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.requesterEmail)}</td>
-            <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.location)}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold; color:#001C45;">${escapeHtml(t.location)}</td>
             <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold;">${escapeHtml(t.title)}</td>
             <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.description)}</td>
             <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.category)}</td>
@@ -2016,12 +2155,12 @@
           <table style="border-collapse: collapse; width: 100%;">
             <tr>
               <td colspan="14" style="background-color:#06285C; color:#FFFFFF; font-size:16pt; font-weight:bold; padding:14px; text-align:center;">
-                UNIVERSIDAD NACIONAL DE CAÑETE (UNDC) — REPORTE GENERAL DE MESA DE AYUDA TIDESK
+                UNIVERSIDAD NACIONAL DE CAÑETE (UNDC) — REPORTE DE INCIDENCIAS TIDESK
               </td>
             </tr>
             <tr>
               <td colspan="14" style="background-color:#001C45; color:#FFD21E; font-size:10.5pt; font-weight:bold; padding:8px; text-align:center;">
-                Generado el: ${escapeHtml(nowStr)} (America/Lima) &nbsp;|&nbsp; Total Solicitudes: ${tickets.length} &nbsp;|&nbsp; Resueltas: ${resueltos} &nbsp;|&nbsp; En Atención: ${activos}
+                Filtros aplicados: ${escapeHtml(filterSummaryText)} &nbsp;|&nbsp; Registros: ${filtered.length} de ${allTickets.length} &nbsp;|&nbsp; Generado: ${escapeHtml(nowStr)}
               </td>
             </tr>
             <tr><td colspan="14" style="height:10px;"></td></tr>
@@ -2051,9 +2190,12 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `Reporte_Ejecutivo_TIDESK_UNDC_${new Date().toISOString().slice(0, 10)}.xls`;
+      const fileSuffix = STATE.reportFilterLocationSpecific !== 'TODOS'
+        ? STATE.reportFilterLocationSpecific.replace(/\s+/g, '_')
+        : (STATE.reportFilterLocationType !== 'TODOS' ? STATE.reportFilterLocationType : 'Filtrado');
+      a.download = `Reporte_${fileSuffix}_TIDESK_UNDC_${new Date().toISOString().slice(0, 10)}.xls`;
       a.click();
-      toast('Reporte Excel descargado con formato institucional.');
+      toast(`Reporte Excel descargado (${filtered.length} incidencias).`);
     }
 
     function exportAuditExcel() {
