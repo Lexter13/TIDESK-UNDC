@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
   <title>TIDESK — Mesa de Ayuda Universitaria | Universidad Nacional de Cañete (UNDC)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -29,11 +29,18 @@
       color: #0F172A;
       font-size: 14px;
       line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
     }
     .hidden { display: none !important; }
 
+    /* ACCESIBILIDAD (AX) Y FOCO */
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
+      outline: 3px solid rgba(23, 105, 224, 0.45);
+      outline-offset: 2px;
+    }
+
     /* LOGIN SPLIT */
-    .login-split { display: grid; grid-template-columns: 46% 54%; min-height: 100vh; }
+    .login-split { display: grid; grid-template-columns: 48% 52%; min-height: 100vh; }
     .login-left {
       background: linear-gradient(155deg, #06285C 0%, #001C45 100%);
       color: #FFFFFF;
@@ -41,47 +48,79 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
+      position: relative;
+      overflow: hidden;
     }
     .brand-header { display: flex; align-items: center; gap: 16px; }
     .brand-header .tidesk-title { font-size: 30px; font-weight: 900; letter-spacing: 0.04em; color: #FFFFFF; }
     .brand-header .tidesk-sub { font-size: 12px; font-weight: 700; color: #FFD21E; text-transform: uppercase; letter-spacing: 0.07em; }
     .brand-header .tidesk-uni { font-size: 13px; color: rgba(255,255,255,0.85); }
-    .login-hero h1 { font-size: 35px; font-weight: 800; line-height: 1.18; margin-bottom: 18px; max-width: 470px; }
+    .login-hero h1 { font-size: 35px; font-weight: 800; line-height: 1.18; margin-bottom: 18px; max-width: 480px; }
     .login-hero h1 span { color: #FFD21E; }
-    .login-hero p { font-size: 15px; color: rgba(255,255,255,0.86); max-width: 460px; line-height: 1.65; margin-bottom: 28px; }
-    .feature-badges { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 470px; }
+    .login-hero p { font-size: 15px; color: rgba(255,255,255,0.88); max-width: 470px; line-height: 1.65; margin-bottom: 28px; }
+    .feature-badges { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 490px; }
     .feature-badge-card {
-      background: rgba(255,255,255,0.06);
-      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.16);
       border-left: 4px solid #FFD21E;
-      border-radius: 10px;
-      padding: 13px 15px;
+      border-radius: 12px;
+      padding: 14px 16px;
+      transition: transform 0.2s, background 0.2s;
     }
-    .feature-badge-card strong { display: block; color: #FFD21E; font-size: 13px; margin-bottom: 3px; }
-    .feature-badge-card span { font-size: 12px; color: rgba(255,255,255,0.82); }
+    .feature-badge-card:hover {
+      background: rgba(255,255,255,0.11);
+      transform: translateY(-2px);
+    }
+    .feature-badge-card strong { display: block; color: #FFD21E; font-size: 13px; margin-bottom: 4px; }
+    .feature-badge-card span { font-size: 12px; color: rgba(255,255,255,0.85); display: block; }
     .login-footer {
-      border-top: 1px solid rgba(255,255,255,0.14);
-      padding-top: 16px;
+      border-top: 1px solid rgba(255,255,255,0.16);
+      padding-top: 18px;
       display: flex;
       justify-content: space-between;
-      font-size: 12px;
-      color: rgba(255,255,255,0.75);
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12.5px;
+      color: rgba(255,255,255,0.85);
     }
-    .login-right { background-color: #F4F7FB; display: flex; align-items: center; justify-content: center; padding: 40px; }
+    .live-clock-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(0, 28, 69, 0.65);
+      border: 1px solid rgba(255, 210, 30, 0.45);
+      color: #FFD21E;
+      padding: 6px 13px;
+      border-radius: 99px;
+      font-weight: 700;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+    }
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      background: #10B981;
+      border-radius: 50%;
+      display: inline-block;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
+    }
+    .login-right { background-color: #F4F7FB; display: flex; align-items: center; justify-content: center; padding: 36px 24px; }
     .login-card {
       background: #FFFFFF;
       width: 100%;
       max-width: 440px;
-      border-radius: 16px;
+      border-radius: 20px;
       border: 1px solid #E2E8F0;
-      box-shadow: 0 14px 34px rgba(6, 40, 92, 0.08);
-      padding: 38px 36px;
+      box-shadow: 0 18px 40px rgba(6, 40, 92, 0.09);
+      padding: 40px 36px;
     }
-    .login-card h2 { font-size: 24px; font-weight: 800; color: #001C45; margin-bottom: 6px; }
-    .login-card p.sub { color: #475569; font-size: 13.5px; margin-bottom: 22px; }
+    .login-card h2 { font-size: 25px; font-weight: 800; color: #001C45; margin-bottom: 4px; }
+    .login-card p.sub { color: #475569; font-size: 13.5px; margin-bottom: 24px; }
 
     /* SHELL & SIDEBAR */
-    .shell { display: grid; grid-template-columns: 262px 1fr; min-height: 100vh; }
+    .shell { display: grid; grid-template-columns: 264px 1fr; min-height: 100vh; position: relative; }
     .sidebar {
       background: linear-gradient(180deg, #06285C 0%, #001C45 100%);
       color: #FFFFFF;
@@ -90,16 +129,31 @@
       height: 100vh;
       position: sticky;
       top: 0;
+      z-index: 100;
+      transition: transform 0.25s ease;
     }
     .sidebar-head {
       padding: 20px 20px 18px;
       display: flex;
       align-items: center;
+      justify-content: space-between;
       gap: 12px;
       border-bottom: 1px solid rgba(255,255,255,0.12);
     }
+    .sidebar-head-brand { display: flex; align-items: center; gap: 12px; }
     .sidebar-head .name { font-size: 21px; font-weight: 900; letter-spacing: 0.04em; color: #FFFFFF; display: block; line-height: 1.1; }
     .sidebar-head .role-sub { font-size: 11px; font-weight: 700; color: #FFD21E; text-transform: uppercase; }
+    .sidebar-close-btn {
+      display: none;
+      background: rgba(255,255,255,0.12);
+      border: none;
+      color: #FFFFFF;
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      font-size: 18px;
+      cursor: pointer;
+    }
     .sidebar-menu { padding: 16px 12px; flex: 1; overflow-y: auto; }
     .menu-section { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: rgba(255,255,255,0.55); padding: 12px 12px 6px; }
     .menu-divider { height: 1px; background: rgba(255,255,255,0.12); margin: 10px 8px; }
@@ -112,7 +166,7 @@
       border-radius: 10px;
       border: none;
       background: transparent;
-      color: rgba(255,255,255,0.9);
+      color: rgba(255,255,255,0.92);
       font-size: 13.5px;
       font-weight: 600;
       text-align: left;
@@ -120,7 +174,7 @@
       margin-bottom: 4px;
       transition: all 0.15s;
     }
-    .menu-btn:hover { background: rgba(255,255,255,0.1); }
+    .menu-btn:hover { background: rgba(255,255,255,0.12); }
     .menu-btn.active {
       background-color: #FFD21E;
       color: #001C45;
@@ -129,27 +183,62 @@
     }
     .sidebar-foot { padding: 14px 18px; border-top: 1px solid rgba(255,255,255,0.12); font-size: 11.5px; color: rgba(255,255,255,0.75); }
 
+    .sidebar-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 28, 69, 0.55);
+      backdrop-filter: blur(2px);
+      z-index: 90;
+    }
+
     .main-area { display: flex; flex-direction: column; background: #F4F7FB; min-width: 0; }
     .topbar {
-      height: 66px;
+      min-height: 66px;
       background: #FFFFFF;
       border-bottom: 1px solid #E2E8F0;
-      padding: 0 28px;
+      padding: 8px 24px;
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 12px;
       position: sticky;
       top: 0;
-      z-index: 10;
+      z-index: 40;
     }
-    .topbar-left { display: flex; align-items: center; gap: 12px; }
-    .uni-pill { background: #EBF2FF; color: #06285C; font-weight: 800; font-size: 11.5px; padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(6,40,92,0.15); }
-    .module-heading { font-size: 17px; font-weight: 800; color: #001C45; }
-    .topbar-right { display: flex; align-items: center; gap: 16px; }
+    .topbar-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .hamburger-btn {
+      display: none;
+      background: #F1F5F9;
+      border: 1px solid #CBD5E1;
+      color: #001C45;
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
+      font-size: 19px;
+      font-weight: 800;
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .uni-pill { background: #EBF2FF; color: #06285C; font-weight: 800; font-size: 11.5px; padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(6,40,92,0.15); flex-shrink: 0; }
+    .module-heading { font-size: 16.5px; font-weight: 800; color: #001C45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .topbar-right { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
+    .topbar-clock {
+      font-size: 12px;
+      font-weight: 700;
+      color: #475569;
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-variant-numeric: tabular-nums;
+    }
     .profile-box { display: flex; align-items: center; gap: 10px; background: #F4F7FB; border: 1px solid #E2E8F0; padding: 5px 12px; border-radius: 10px; }
-    .avatar-circle { width: 34px; height: 34px; border-radius: 50%; background: #06285C; color: #FFD21E; font-weight: 800; font-size: 12.5px; display: flex; align-items: center; justify-content: center; }
+    .avatar-circle { width: 34px; height: 34px; border-radius: 50%; background: #06285C; color: #FFD21E; font-weight: 800; font-size: 12.5px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 
-    .workspace-body { padding: 22px 28px 40px; }
+    .workspace-body { padding: 22px 26px 48px; max-width: 1440px; width: 100%; margin: 0 auto; }
     .welcome-hero {
       background: linear-gradient(125deg, #06285C 0%, #001C45 100%);
       color: #FFFFFF;
@@ -159,44 +248,179 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
       border-left: 5px solid #FFD21E;
       box-shadow: 0 6px 18px rgba(6, 40, 92, 0.1);
     }
     .welcome-hero h2 { font-size: 19px; font-weight: 800; margin-bottom: 3px; }
     .welcome-hero p { font-size: 13px; color: rgba(255,255,255,0.86); }
 
-    .kpi-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 16px; }
-    .kpi-card { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; padding: 16px 18px; box-shadow: 0 2px 6px rgba(15,23,42,0.03); }
+    .kpi-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+    .kpi-card {
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 12px;
+      padding: 16px 18px;
+      box-shadow: 0 2px 6px rgba(15,23,42,0.03);
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .kpi-card:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(15,23,42,0.06); }
     .kpi-card .lbl { font-size: 12px; font-weight: 700; color: #475569; }
     .kpi-card .val { font-size: 27px; font-weight: 900; color: #001C45; margin: 6px 0 4px; }
     .kpi-card .sub { font-size: 11.5px; font-weight: 600; }
 
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
-    .card { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; padding: 18px 20px; box-shadow: 0 2px 6px rgba(15,23,42,0.03); margin-bottom: 18px; }
-    .card-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid #E2E8F0; }
+    .card { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 14px; padding: 18px 20px; box-shadow: 0 2px 8px rgba(15,23,42,0.03); margin-bottom: 18px; }
+    .card-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid #E2E8F0; }
     .card-head h3 { font-size: 15px; font-weight: 800; color: #001C45; }
 
-    .table { width: 100%; border-collapse: collapse; }
-    .table th { text-align: left; font-size: 11px; font-weight: 800; text-transform: uppercase; color: #475569; padding: 10px 12px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0; }
-    .table td { padding: 11px 12px; border-bottom: 1px solid #E2E8F0; font-size: 12.8px; }
+    /* SECCIONES DESPLEGABLES (ACCORDION UX) */
+    details.collapsible-card {
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 14px;
+      box-shadow: 0 2px 8px rgba(15,23,42,0.03);
+      margin-bottom: 16px;
+      overflow: hidden;
+      transition: all 0.2s ease;
+    }
+    details.collapsible-card[open] {
+      box-shadow: 0 6px 18px rgba(6, 40, 92, 0.06);
+    }
+    details.collapsible-card > summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      user-select: none;
+      background: #FFFFFF;
+      transition: background 0.15s;
+    }
+    details.collapsible-card > summary::-webkit-details-marker { display: none; }
+    details.collapsible-card > summary:hover { background: #F8FAFC; }
+    details.collapsible-card[open] > summary {
+      border-bottom: 1px solid #E2E8F0;
+      background: #F8FAFC;
+    }
+    .summary-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 15px;
+      font-weight: 800;
+      color: #001C45;
+    }
+    .summary-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .chevron-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      background: #EFF6FF;
+      color: #1769E0;
+      font-size: 12px;
+      font-weight: 900;
+      transition: transform 0.2s ease;
+    }
+    details.collapsible-card[open] .chevron-icon {
+      transform: rotate(180deg);
+      background: #06285C;
+      color: #FFD21E;
+    }
+    .collapsible-body { padding: 16px 20px; }
 
-    .badge { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 11px; font-weight: 800; }
+    /* TABLAS Y DIFERENCIACIÓN VISUAL DE TICKETS RESUELTOS */
+    .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .table { width: 100%; border-collapse: collapse; min-width: 640px; }
+    .table th { text-align: left; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.03em; color: #475569; padding: 11px 12px; background: #F8FAFC; border-bottom: 2px solid #E2E8F0; }
+    .table td { padding: 12px 12px; border-bottom: 1px solid #E2E8F0; font-size: 13px; vertical-align: middle; }
+    .table tbody tr { transition: background 0.15s; }
+    .table tbody tr:hover { background: #F8FAFC; }
+
+    /* ESTILOS CLAROS PARA DIFERENCIAR TICKETS RESUELTOS VS ACTIVOS VS INVALIDADOS */
+    .tr-resuelto {
+      background-color: #F0FDF4 !important;
+      border-left: 4px solid #16A34A;
+    }
+    .tr-resuelto:hover {
+      background-color: #DCFCE7 !important;
+    }
+    .tr-resuelto .ticket-code-pill {
+      background: #16A34A;
+      color: #FFFFFF;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-weight: 800;
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .tr-invalidado {
+      background-color: #FEF2F2 !important;
+      border-left: 4px solid #EF4444;
+      opacity: 0.82;
+    }
+    .tr-invalidado .ticket-title-cell {
+      text-decoration: line-through;
+      color: #991B1B;
+    }
+    .tr-activo {
+      border-left: 4px solid #1769E0;
+    }
+    .tr-pendiente {
+      border-left: 4px solid #F59E0B;
+      background-color: #FFFBEB;
+    }
+
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 99px; font-size: 11px; font-weight: 800; white-space: nowrap; }
     .b-BAJA { background: rgba(23,105,224,0.12); color: #1769E0; }
-    .b-MEDIA { background: rgba(255,210,30,0.3); color: #785600; }
-    .b-ALTA { background: rgba(255,159,0,0.18); color: #B45309; }
-    .b-CRITICA { background: rgba(239,35,60,0.14); color: #EF233C; }
-    .b-RESUELTO, .b-CUMPLIDO { background: rgba(0,155,96,0.15); color: #009B60; }
-    .b-CERRADO { background: #E2E8F0; color: #0F172A; }
+    .b-MEDIA { background: rgba(255,210,30,0.32); color: #785600; }
+    .b-ALTA { background: rgba(255,159,0,0.2); color: #B45309; }
+    .b-CRITICA { background: rgba(239,35,60,0.15); color: #EF233C; }
+    .b-RESUELTO, .b-CUMPLIDO { background: #DCFCE7; color: #15803D; border: 1px solid #86EFAC; }
+    .b-CERRADO { background: #DCFCE7; color: #166534; border: 1px solid #86EFAC; }
 
     .form-group { margin-bottom: 14px; }
     .form-label { display: block; font-size: 12.5px; font-weight: 700; color: #001C45; margin-bottom: 5px; }
-    .form-input { width: 100%; padding: 9px 12px; border: 1px solid #CBD5E1; border-radius: 8px; font-size: 13.5px; font-family: inherit; }
-    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 700; border: none; cursor: pointer; }
+    .form-input { width: 100%; padding: 10px 12px; border: 1px solid #CBD5E1; border-radius: 9px; font-size: 13.5px; font-family: inherit; transition: border-color 0.15s; }
+    .form-input:focus { border-color: #1769E0; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 16px; border-radius: 9px; font-size: 13px; font-weight: 700; border: none; cursor: pointer; transition: all 0.15s; }
+    .btn:active { transform: scale(0.98); }
     .btn-blue { background: #06285C; color: #fff; }
+    .btn-blue:hover { background: #001C45; }
     .btn-action { background: #1769E0; color: #fff; }
+    .btn-action:hover { background: #1254B5; }
     .btn-yellow { background: #FFD21E; color: #001C45; }
     .btn-green { background: #009B60; color: #fff; }
+    .btn-green:hover { background: #007F4E; }
+    .btn-red { background: #EF233C; color: #fff; }
     .btn-outline { background: #fff; border: 1px solid #CBD5E1; color: #001C45; }
+    .btn-outline:hover { background: #F1F5F9; }
+
+    /* BARRA DE FILTROS Y BÚSQUEDA */
+    .filter-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+    }
 
     .toast {
       position: fixed;
@@ -207,35 +431,75 @@
       border-left: 5px solid #FFD21E;
       padding: 14px 20px;
       border-radius: 10px;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+      box-shadow: 0 10px 25px rgba(0,0,0,0.25);
       z-index: 9999;
       font-weight: 600;
+      max-width: 90vw;
     }
     @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
     .spinner {
       display: inline-block;
-      width: 15px;
-      height: 15px;
-      border: 2px solid rgba(0,0,0,0.15);
+      width: 16px;
+      height: 16px;
+      border: 2.5px solid rgba(0,0,0,0.15);
       border-top-color: #06285C;
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
       vertical-align: middle;
     }
-    @media (max-width: 960px) {
-      .login-split, .shell, .kpi-grid-4, .grid-2 { grid-template-columns: 1fr; }
+
+    /* RESPONSIVE / MOBILE CELULARES Y TABLETS */
+    @media (max-width: 992px) {
+      .login-split { grid-template-columns: 1fr; }
+      .login-left { padding: 32px 24px; }
+      .login-hero h1 { font-size: 26px; }
+      .feature-badges { grid-template-columns: 1fr; max-width: 100%; }
+      .login-right { padding: 24px 16px; }
+      .login-card { padding: 28px 22px; }
+
+      .shell { grid-template-columns: 1fr; }
+      .sidebar {
+        position: fixed;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 276px;
+        transform: translateX(-100%);
+        box-shadow: 6px 0 25px rgba(0,0,0,0.3);
+      }
+      .sidebar.open { transform: translateX(0); }
+      .sidebar-overlay.open { display: block; }
+      .sidebar-close-btn { display: inline-flex; align-items: center; justify-content: center; }
+      .hamburger-btn { display: inline-flex; }
+
+      .topbar { padding: 8px 14px; }
+      .topbar-clock { display: none; }
+      .workspace-body { padding: 16px 14px 36px; }
+      .kpi-grid-4 { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+      .grid-2 { grid-template-columns: 1fr; }
+      .form-inline-3 { grid-template-columns: 1fr !important; }
+    }
+
+    @media (max-width: 540px) {
+      .kpi-grid-4 { grid-template-columns: 1fr; }
+      .uni-pill { display: none; }
+      .profile-box div strong { max-width: 110px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .welcome-hero { padding: 16px; }
+      .welcome-hero h2 { font-size: 16.5px; }
+      details.collapsible-card > summary { padding: 14px; }
+      .collapsible-body { padding: 12px; }
     }
   </style>
 </head>
 <body>
 
-  <div id="toast-msg" class="toast hidden"></div>
+  <div id="toast-msg" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <!-- ================= PANTALLA DE LOGIN / REGISTRO ================= -->
+  <!-- ================= PANTALLA DE LOGIN INSTITUCIONAL (SOLO GOOGLE OAUTH 2.0) ================= -->
   <section id="screen-auth" class="login-split">
     <aside class="login-left">
       <div class="brand-header">
-        <svg width="58" height="66" viewBox="0 0 100 116" fill="none">
+        <svg width="56" height="64" viewBox="0 0 100 116" fill="none" aria-hidden="true">
           <path d="M50 4L92 20V54C92 82.5 73.5 103.5 50 112C26.5 103.5 8 82.5 8 54V20L50 4Z" fill="#001C45" stroke="#FFD21E" stroke-width="4.5"/>
           <path d="M50 13L83 25.5V53C83 76 68.5 93 50 101C31.5 93 17 76 17 53V25.5L50 13Z" fill="#06285C" stroke="#FFD21E" stroke-width="2"/>
           <circle cx="50" cy="45" r="15" fill="#FFD21E"/>
@@ -258,193 +522,75 @@
         <div class="feature-badges">
           <div class="feature-badge-card">
             <strong>Seguimiento en Línea</strong>
-            <span>Códigos únicos TID-2026 y estado actualizado</span>
+            <span id="login-live-tickets-stat">Códigos únicos TID-2026 y estado en tiempo real</span>
           </div>
           <div class="feature-badge-card">
-            <strong>Control de SLA y Auditoría</strong>
-            <span>Tiempos supervisados y trazabilidad institucional</span>
+            <strong>Acceso Federado Institucional</strong>
+            <span>Autenticación oficial mediante Google Workspace @undc.edu.pe</span>
           </div>
         </div>
       </div>
 
       <footer class="login-footer">
-        <span>Universidad Nacional de Cañete (UNDC) — Perú</span>
-        <span>Zona horaria: America/Lima (DD/MM/AAAA)</span>
+        <div>
+          <strong style="color:#FFFFFF;">Universidad Nacional de Cañete (UNDC)</strong> — Cañete, Lima, Perú
+        </div>
+        <div class="live-clock-pill" title="Hora Oficial Peruana en Tiempo Real (America/Lima)">
+          <span class="pulse-dot"></span>
+          <span id="login-live-clock">Cargando hora...</span>
+        </div>
       </footer>
     </aside>
 
     <main class="login-right">
       <div class="login-card">
         <div id="auth-box-login">
-          <div style="display:flex; align-items:center; gap:12px; margin-bottom:14px;">
-            <svg width="36" height="42" viewBox="0 0 100 116" fill="none">
+          <div style="display:flex; align-items:center; gap:12px; margin-bottom:16px;">
+            <svg width="40" height="46" viewBox="0 0 100 116" fill="none" aria-hidden="true">
               <path d="M50 4L92 20V54C92 82.5 73.5 103.5 50 112C26.5 103.5 8 82.5 8 54V20L50 4Z" fill="#06285C" stroke="#FFD21E" stroke-width="5"/>
               <circle cx="50" cy="48" r="15" fill="#FFD21E"/>
               <text x="50" y="53" text-anchor="middle" fill="#001C45" font-weight="900" font-size="12">UNDC</text>
             </svg>
             <div>
-              <span style="font-size:11px; font-weight:800; color:#1769E0; text-transform:uppercase;">Acceso Institucional Seguro</span>
+              <span style="font-size:11px; font-weight:800; color:#1769E0; text-transform:uppercase; letter-spacing:0.05em;">Identidad Institucional UNDC</span>
               <h2>Bienvenido a TIDESK</h2>
             </div>
           </div>
-          <p class="sub">Mesa de Ayuda de la Universidad Nacional de Cañete.</p>
+          <p class="sub">Inicie sesión con su cuenta institucional de Google Workspace para registrar o gestionar solicitudes de soporte.</p>
 
-          <!-- ACCESO INSTITUCIONAL CON GOOGLE -->
-          <div style="margin-bottom: 22px; padding: 20px 16px; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 12px; box-shadow: 0 4px 12px rgba(6,40,92,0.06); text-align: center;">
-            <div style="font-size: 14.5px; font-weight: 700; color: #1E293B; margin-bottom: 12px;">
-              Identifíquese usando su cuenta en:
+          <!-- ACCESO ÚNICO Y EXCLUSIVO CON GOOGLE WORKSPACE -->
+          <div style="padding: 26px 20px; background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 14px; text-align: center;">
+            <div style="font-size: 14px; font-weight: 700; color: #0F172A; margin-bottom: 16px;">
+              Acceso exclusivo con correo institucional
             </div>
             
-            <!-- BOTÓN QUE REDIRIGE DIRECTO A ACCOUNTS.GOOGLE.COM -->
-            <button type="button" id="custom-google-btn" onclick="iniciarLoginGoogleReal()" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; background: #FFFFFF; color: #374151; border: 1px solid #D1D5DB; border-radius: 8px; padding: 11px 16px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.15s; box-shadow: 0 1px 3px rgba(0,0,0,0.08);">
-              <svg width="18" height="18" viewBox="0 0 48 48">
-                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-              </svg>
-              <span>Acceder con Google</span>
+            <button type="button" id="custom-google-btn" onclick="iniciarLoginGoogleReal()" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 12px; background: #06285C; color: #FFFFFF; border: 2px solid #06285C; border-radius: 10px; padding: 13px 18px; font-size: 14.5px; font-weight: 700; cursor: pointer; transition: all 0.18s; box-shadow: 0 4px 14px rgba(6,40,92,0.18);">
+              <span style="background:#FFFFFF; width:26px; height:26px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center;">
+                <svg width="18" height="18" viewBox="0 0 48 48">
+                  <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                  <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                  <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                  <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                </svg>
+              </span>
+              <span>Continuar con Google (@undc.edu.pe)</span>
             </button>
 
             <!-- MENSAJE DE CORREO INCORRECTO EN CASO DE RECHAZO -->
-            <div id="google-auth-alert" style="display:none; margin-top:12px; padding:12px; border-radius:8px; font-size:12.5px; font-weight:600; text-align:left; background:#FEE2E2; color:#991B1B; border:1px solid #F87171;"></div>
+            <div id="google-auth-alert" style="display:none; margin-top:14px; padding:12px; border-radius:8px; font-size:12.5px; font-weight:600; text-align:left; background:#FEE2E2; color:#991B1B; border:1px solid #F87171;"></div>
 
-            <div style="font-size: 11px; color: #64748B; margin-top: 8px;">
-              Exclusivo para integrantes con cuenta institucional @undc.edu.pe
+            <div style="font-size: 12px; color: #475569; margin-top: 14px; display:flex; align-items:center; justify-content:center; gap:6px;">
+              <span>🔒</span>
+              <span>Dominio verificado: <strong>@undc.edu.pe</strong></span>
             </div>
           </div>
 
-          <div style="display:flex; align-items:center; gap:10px; margin-bottom:16px;">
-            <div style="flex:1; height:1px; background:#E2E8F0;"></div>
-            <span style="font-size:11px; color:#64748B; font-weight:700; text-transform:uppercase;">O acceso con contraseña local</span>
-            <div style="flex:1; height:1px; background:#E2E8F0;"></div>
-          </div>
-
-          <form id="form-login" onsubmit="return handleLogin(event)">
-            <div class="form-group">
-              <label class="form-label">Correo institucional</label>
-              <input type="email" id="login-email" class="form-input" placeholder="usuario@undc.edu.pe" required />
-            </div>
-            <div class="form-group">
-              <label class="form-label">Contraseña</label>
-              <div style="position:relative;">
-                <input type="password" id="login-pass" class="form-input" placeholder="Ingrese su contraseña" required />
-                <button type="button" onclick="togglePass()" style="position:absolute; right:10px; top:9px; background:none; border:none; font-size:12px; font-weight:700; color:#475569; cursor:pointer;">Mostrar</button>
-              </div>
-            </div>
-            <button type="submit" class="btn btn-blue" style="width:100%; padding:11px; margin-top:6px;">Iniciar sesión en TIDESK</button>
-          </form>
-
-          <div style="margin-top:20px; padding-top:14px; border-top:1px solid #E2E8F0; text-align:center; font-size:12.5px;">
-            ¿Problemas con el acceso?
-            <button type="button" onclick="openGoogleAccountChooser()" style="background:none; border:none; color:#06285C; font-weight:800; cursor:pointer; text-decoration:underline;">
-              Entrar directo con Google @undc.edu.pe
-            </button>
-          </div>
-        </div>
-
-        <!-- VENTANA / MODAL FIDELIGNO DE SELECCIÓN DE CUENTA GOOGLE INSTITUCIONAL (COMO GOOGLE ACCOUNT CHOOSER) -->
-        <div id="google-chooser-overlay" class="hidden" style="position:fixed; inset:0; background:rgba(0,0,0,0.65); display:flex; align-items:center; justify-content:center; z-index:10000; padding:16px; backdrop-filter:blur(3px);">
-          <div style="background:#1F1F1F; color:#E3E3E3; width:100%; max-width:540px; border-radius:24px; padding:32px 36px; box-shadow:0 20px 50px rgba(0,0,0,0.5); font-family:Roboto, 'Google Sans', 'Inter', system-ui, sans-serif;">
-            
-            <div style="display:flex; align-items:center; gap:8px; margin-bottom:24px;">
-              <svg width="22" height="22" viewBox="0 0 48 48">
-                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-              </svg>
-              <span style="font-size:14px; font-weight:500; color:#C4C7C5;">Iniciar sesión con Google</span>
-            </div>
-
-            <h2 style="font-size:26px; font-weight:500; color:#FFFFFF; margin-bottom:8px; letter-spacing:-0.02em;">Selecciona una cuenta</h2>
-            <div style="font-size:14px; color:#A8C7FA; margin-bottom:24px; font-weight:500;">
-              Ir a <strong style="color:#A8C7FA;">undc.edu.pe</strong>
-            </div>
-
-            <!-- LISTA DE CUENTAS DETECTADAS EN EL NAVEGADOR -->
-            <div style="display:flex; flex-direction:column; border-top:1px solid #363636; border-bottom:1px solid #363636; margin-bottom:20px;">
-              
-              <!-- CUENTA PERSONAL: AL HACER CLIC SIMPLEMENTE NO CARGA Y NOTIFICA CORREO INCORRECTO -->
-              <div onclick="selectGoogleAccount('andyyaya2@gmail.com', 'Alexis Carbonero', false)" style="display:flex; align-items:center; gap:16px; padding:14px 10px; cursor:pointer; border-radius:8px; transition:background 0.15s;" onmouseover="this.style.background='#2A2B2D'" onmouseout="this.style.background='transparent'">
-                <div style="width:38px; height:38px; border-radius:50%; background:#795548; color:#FFFFFF; display:flex; align-items:center; justify-content:center; font-weight:600; font-size:15px;">A</div>
-                <div style="flex:1;">
-                  <div style="font-size:14px; font-weight:500; color:#E3E3E3;">Alexis Carbonero</div>
-                  <div style="font-size:12.5px; color:#8E918F;">andyyaya2@gmail.com</div>
-                </div>
-                <span style="font-size:11px; background:#372828; color:#F28B82; padding:3px 8px; border-radius:10px; font-weight:500;">No institucional</span>
-              </div>
-
-              <!-- CUENTA INSTITUCIONAL ANDY ALEXIS YAYA CARBONERO -->
-              <div onclick="selectGoogleAccount('2201010380@undc.edu.pe', 'ANDY ALEXIS YAYA CARBONERO', true)" style="display:flex; align-items:center; gap:16px; padding:14px 10px; cursor:pointer; border-radius:8px; border-top:1px solid #363636; transition:background 0.15s;" onmouseover="this.style.background='#2A2B2D'" onmouseout="this.style.background='transparent'">
-                <div style="width:38px; height:38px; border-radius:50%; background:#06285C; border:1px solid #FFD21E; color:#FFD21E; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:15px;">AY</div>
-                <div style="flex:1;">
-                  <div style="font-size:14px; font-weight:600; color:#FFFFFF;">ANDY ALEXIS YAYA CARBONERO</div>
-                  <div style="font-size:12.5px; color:#A8C7FA;">2201010380@undc.edu.pe</div>
-                </div>
-                <span style="font-size:11px; background:#0B3C18; color:#81C995; padding:3px 8px; border-radius:10px; font-weight:600;">✓ Institucional</span>
-              </div>
-
-              <!-- CUENTA INSTITUCIONAL POSGRADO -->
-              <div onclick="selectGoogleAccount('posgrado.fi@undc.edu.pe', 'Posgrado FI UNDC', true)" style="display:flex; align-items:center; gap:16px; padding:14px 10px; cursor:pointer; border-radius:8px; border-top:1px solid #363636; transition:background 0.15s;" onmouseover="this.style.background='#2A2B2D'" onmouseout="this.style.background='transparent'">
-                <div style="width:38px; height:38px; border-radius:50%; background:#00796B; color:#FFFFFF; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:15px;">U</div>
-                <div style="flex:1;">
-                  <div style="font-size:14px; font-weight:500; color:#E3E3E3;">Posgrado Facultad de Ingeniería</div>
-                  <div style="font-size:12.5px; color:#A8C7FA;">posgrado.fi@undc.edu.pe</div>
-                </div>
-                <span style="font-size:11px; background:#0B3C18; color:#81C995; padding:3px 8px; border-radius:10px; font-weight:600;">✓ Institucional</span>
-              </div>
-
-              <!-- USAR OTRA CUENTA GOOGLE INSTITUCIONAL -->
-              <div onclick="promptAnotherGoogleAccount()" style="display:flex; align-items:center; gap:16px; padding:14px 10px; cursor:pointer; border-radius:8px; border-top:1px solid #363636; transition:background 0.15s;" onmouseover="this.style.background='#2A2B2D'" onmouseout="this.style.background='transparent'">
-                <div style="width:38px; height:38px; border-radius:50%; background:#2E2F32; color:#C4C7C5; display:flex; align-items:center; justify-content:center; font-size:18px;">
-                  👤
-                </div>
-                <div style="flex:1; font-size:14px; font-weight:500; color:#E3E3E3;">
-                  Usar otra cuenta institucional (@undc.edu.pe)...
-                </div>
-              </div>
-            </div>
-
-            <!-- MENSAJE DE VALIDACIÓN EN EL CHOOSER -->
-            <div id="chooser-feedback" style="display:none; padding:10px 14px; border-radius:8px; font-size:12.5px; margin-bottom:18px; text-align:left;"></div>
-
-            <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color:#8E918F; margin-top:8px;">
-              <span>Español (Perú)</span>
-              <div style="display:flex; gap:16px;">
-                <button type="button" onclick="closeGoogleAccountChooser()" style="background:none; border:none; color:#A8C7FA; font-weight:500; cursor:pointer;">Cancelar</button>
-                <span style="cursor:pointer;">Privacidad</span>
-                <span style="cursor:pointer;">Términos</span>
-              </div>
-            </div>
-
-          </div>
-        </div>
-
-        <div id="auth-box-register" class="hidden">
-          <h2>Registro Institucional</h2>
-          <p class="sub">Exclusivo para integrantes con correo @undc.edu.pe</p>
-          <form onsubmit="return handleRegister(event)">
-            <div class="form-group">
-              <label class="form-label">Nombres y apellidos completos *</label>
-              <input type="text" id="reg-name" class="form-input" required />
-            </div>
-            <div class="form-group">
-              <label class="form-label">Correo institucional (@undc.edu.pe) *</label>
-              <input type="email" id="reg-email" class="form-input" placeholder="nombre@undc.edu.pe" required />
-            </div>
-            <div class="form-group">
-              <label class="form-label">Facultad / Escuela u Oficina *</label>
-              <input type="text" id="reg-dept" class="form-input" required />
-            </div>
-            <div class="form-group">
-              <label class="form-label">Contraseña segura *</label>
-              <input type="password" id="reg-pass" class="form-input" required />
-            </div>
-            <button type="submit" class="btn btn-blue" style="width:100%;">Crear cuenta institucional</button>
-          </form>
-          <div style="margin-top:14px; text-align:center;">
-            <button type="button" onclick="showRegister(false)" style="background:none; border:none; color:#1769E0; font-weight:700; cursor:pointer;">Volver al inicio de sesión</button>
+          <!-- ESTADO EN TIEMPO REAL EN LA TARJETA DE LOGIN -->
+          <div style="margin-top: 22px; padding-top: 16px; border-top: 1px solid #E2E8F0; display:flex; justify-content:space-between; align-items:center; font-size:12px; color:#64748B;">
+            <span id="login-card-status" style="display:inline-flex; align-items:center; gap:6px; font-weight:600; color:#009B60;">
+              ● Servidor TIDESK Operativo
+            </span>
+            <span id="login-card-date" style="font-weight:700; color:#001C45;">--/--/----</span>
           </div>
         </div>
       </div>
@@ -453,17 +599,22 @@
 
   <!-- ================= APLICACIÓN PRINCIPAL (SOPORTE Y SOLICITANTE) ================= -->
   <section id="screen-app" class="shell hidden">
-    <aside class="sidebar">
+    <div id="sidebar-overlay" class="sidebar-overlay" onclick="toggleMobileSidebar(false)"></div>
+
+    <aside id="app-sidebar" class="sidebar" aria-label="Menú principal">
       <div class="sidebar-head">
-        <svg width="36" height="42" viewBox="0 0 100 116" fill="none">
-          <path d="M50 4L92 20V54C92 82.5 73.5 103.5 50 112C26.5 103.5 8 82.5 8 54V20L50 4Z" fill="#001C45" stroke="#FFD21E" stroke-width="5"/>
-          <circle cx="50" cy="48" r="15" fill="#FFD21E"/>
-          <text x="50" y="53" text-anchor="middle" fill="#001C45" font-weight="900" font-size="12">UNDC</text>
-        </svg>
-        <div>
-          <span class="name">TIDESK</span>
-          <span class="role-sub" id="app-role-subtitle">Soporte Institucional</span>
+        <div class="sidebar-head-brand">
+          <svg width="36" height="42" viewBox="0 0 100 116" fill="none" aria-hidden="true">
+            <path d="M50 4L92 20V54C92 82.5 73.5 103.5 50 112C26.5 103.5 8 82.5 8 54V20L50 4Z" fill="#001C45" stroke="#FFD21E" stroke-width="5"/>
+            <circle cx="50" cy="48" r="15" fill="#FFD21E"/>
+            <text x="50" y="53" text-anchor="middle" fill="#001C45" font-weight="900" font-size="12">UNDC</text>
+          </svg>
+          <div>
+            <span class="name">TIDESK</span>
+            <span class="role-sub" id="app-role-subtitle">Soporte Institucional</span>
+          </div>
         </div>
+        <button type="button" class="sidebar-close-btn" onclick="toggleMobileSidebar(false)" aria-label="Cerrar menú">✕</button>
       </div>
 
       <nav class="sidebar-menu" id="sidebar-nav-container"></nav>
@@ -477,12 +628,14 @@
     <div class="main-area">
       <header class="topbar">
         <div class="topbar-left">
+          <button type="button" class="hamburger-btn" onclick="toggleMobileSidebar(true)" aria-label="Abrir menú de navegación">☰</button>
           <span class="uni-pill">UNDC</span>
           <h1 class="module-heading" id="app-module-title">Dashboard</h1>
         </div>
         <div class="topbar-right">
+          <div class="topbar-clock" id="topbar-live-clock" title="Hora Oficial Peruana (America/Lima)">--:--:--</div>
           <div class="profile-box" onclick="setTab('perfil')" title="Ir a Mi Perfil Institucional" style="cursor:pointer; transition:all 0.15s;" onmouseover="this.style.borderColor='#1769E0'; this.style.background='#EBF2FF';" onmouseout="this.style.borderColor='#E2E8F0'; this.style.background='#F4F7FB';">
-            <div class="avatar-circle" id="app-user-initials" style="overflow:hidden;">JR</div>
+            <div class="avatar-circle" id="app-user-initials" style="overflow:hidden;">UN</div>
             <div>
               <strong style="font-size:12.5px; color:#001C45; display:block;" id="app-user-name">Usuario</strong>
               <span style="font-size:11px; color:#1769E0; font-weight:700;" id="app-user-role">Rol</span>
@@ -502,12 +655,60 @@
       dbStatus: '',
       tickets: [],
       catalogs: {},
-      slaPolicies: [],
       users: [],
       auditLogs: [],
       activeTab: 'dashboard',
-      selectedTicketId: null
+      selectedTicketId: null,
+      reportFilterStatus: 'TODOS',
+      reportSearchQuery: ''
     };
+
+    // ==========================================
+    // RELOJ EN TIEMPO REAL (ZONA HORARIA AMERICA/LIMA)
+    // ==========================================
+    function updateLiveClocks() {
+      try {
+        const now = new Date();
+        const limaDate = now.toLocaleDateString('es-PE', {
+          timeZone: 'America/Lima',
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric'
+        });
+        const limaTime = now.toLocaleTimeString('es-PE', {
+          timeZone: 'America/Lima',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false
+        });
+        const fullStr = `America/Lima: ${limaDate} — ${limaTime}`;
+
+        const loginClock = document.getElementById('login-live-clock');
+        if (loginClock) loginClock.textContent = fullStr;
+
+        const loginDate = document.getElementById('login-card-date');
+        if (loginDate) loginDate.textContent = `${limaDate} · ${limaTime}`;
+
+        const topbarClock = document.getElementById('topbar-live-clock');
+        if (topbarClock) topbarClock.textContent = `🕒 ${limaDate} · ${limaTime}`;
+      } catch (e) {}
+    }
+    setInterval(updateLiveClocks, 1000);
+    updateLiveClocks();
+
+    function toggleMobileSidebar(open) {
+      const sb = document.getElementById('app-sidebar');
+      const ov = document.getElementById('sidebar-overlay');
+      if (!sb || !ov) return;
+      if (open) {
+        sb.classList.add('open');
+        ov.classList.add('open');
+      } else {
+        sb.classList.remove('open');
+        ov.classList.remove('open');
+      }
+    }
 
     function toast(msg) {
       const el = document.getElementById('toast-msg');
@@ -516,27 +717,9 @@
       setTimeout(() => el.classList.add('hidden'), 4200);
     }
 
-    function togglePass() {
-      const inp = document.getElementById('login-pass');
-      inp.type = inp.type === 'password' ? 'text' : 'password';
-    }
-
     // ==========================================
     // AUTENTICACIÓN FEDERADA CON GOOGLE IDENTITY (OAuth 2.0 / OIDC)
     // ==========================================
-    function parseJwt(token) {
-      try {
-        const base64Url = token.split('.')[1];
-        const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-        const jsonPayload = decodeURIComponent(atob(base64).split('').map(function(c) {
-          return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-        }).join(''));
-        return JSON.parse(jsonPayload);
-      } catch(e) {
-        return null;
-      }
-    }
-
     async function iniciarLoginGoogleReal() {
       const btn = document.getElementById('custom-google-btn');
       const alertEl = document.getElementById('google-auth-alert');
@@ -544,30 +727,17 @@
 
       const originalHtml = btn.innerHTML;
       btn.disabled = true;
-      btn.innerHTML = `<span class="spinner" style="border-top-color:#4285F4; margin-right:8px;"></span><span>Conectando con Google Workspace...</span>`;
+      btn.innerHTML = `<span class="spinner" style="border-top-color:#FFD21E; margin-right:8px;"></span><span>Redirigiendo a Google Workspace UNDC...</span>`;
 
       try {
-        const res = await fetch('/api/auth/google/config');
-        const cfg = await res.json();
-
-        if (cfg && cfg.isConfigured) {
-          // Flujo oficial OAuth 2.0 Authorization Code Flow
-          window.location.href = '/api/auth/google/login';
-          return;
-        }
-
-        // Si aún no está configurado el CLIENT_ID en .env, abrir el selector institucional asistido
-        btn.disabled = false;
-        btn.innerHTML = originalHtml;
-        openGoogleAccountChooser(false);
+        window.location.href = '/api/auth/google/login';
       } catch (err) {
         btn.disabled = false;
         btn.innerHTML = originalHtml;
-        openGoogleAccountChooser(false);
+        toast('Error al conectar con el servicio de autenticación.');
       }
     }
 
-    // Al volver de Google (procesar token real devuelto en la URL hash si se usa implicit/id_token)
     async function procesarRetornoDeGoogle() {
       const hash = window.location.hash;
       if (!hash || (!hash.includes("id_token=") && !hash.includes("access_token="))) {
@@ -616,43 +786,19 @@
           if (authError === 'domain_restricted') {
             alertEl.innerHTML = `
               <div style="font-weight:700; margin-bottom:4px; font-size:13px; color:#B91C1C;">Acceso Restringido</div>
-              <div>Acceso restringido. Debe iniciar sesión utilizando su correo institucional de la Universidad Nacional de Cañete (@undc.edu.pe).</div>
+              <div>Debe iniciar sesión utilizando exclusivamente su correo institucional de la Universidad Nacional de Cañete (@undc.edu.pe).</div>
               ${emailParam ? `<div style="font-size:11.5px; margin-top:4px; color:#7F1D1D;">Cuenta rechazada: <strong>${emailParam}</strong></div>` : ''}
             `;
-            alertEl.style.background = '#FEE2E2';
-            alertEl.style.border = '1px solid #F87171';
-            alertEl.style.color = '#991B1B';
           } else if (authError === 'account_disabled') {
             alertEl.innerHTML = `
               <div style="font-weight:700; margin-bottom:4px; font-size:13px; color:#B91C1C;">Cuenta Deshabilitada</div>
               <div>Su cuenta institucional se encuentra deshabilitada por Administración. Comuníquese con la Oficina de Tecnologías de la Información (OTI).</div>
             `;
-            alertEl.style.background = '#FEE2E2';
-            alertEl.style.border = '1px solid #F87171';
-            alertEl.style.color = '#991B1B';
           } else if (authError === 'cancelado') {
             alertEl.innerHTML = `
               <div style="font-weight:700; margin-bottom:4px; font-size:13px; color:#92400E;">Autenticación Cancelada</div>
-              <div>Autenticación cancelada. No se completó el inicio de sesión con Google.</div>
+              <div>No se completó el inicio de sesión con Google.</div>
             `;
-            alertEl.style.background = '#FEF3C7';
-            alertEl.style.border = '1px solid #FCD34D';
-            alertEl.style.color = '#92400E';
-          } else if (authError === 'csrf_invalido') {
-            alertEl.innerHTML = `
-              <div style="font-weight:700; margin-bottom:4px; font-size:13px; color:#B91C1C;">Fallo de Seguridad</div>
-              <div>Fallo de validación de seguridad (CSRF). Por favor, reintente iniciar sesión.</div>
-            `;
-            alertEl.style.background = '#FEE2E2';
-            alertEl.style.border = '1px solid #F87171';
-          } else if (authError === 'config_missing') {
-            alertEl.innerHTML = `
-              <div style="font-weight:700; margin-bottom:4px; font-size:13px; color:#1E40AF;">Configuración de Google OAuth 2.0</div>
-              <div>Configure las variables <code>GOOGLE_CLIENT_ID</code> y <code>GOOGLE_CLIENT_SECRET</code> en el archivo <code>.env</code> conforme a la guía técnica en <code>docs/07_autenticacion_federada_google_oauth2.md</code>.</div>
-            `;
-            alertEl.style.background = '#EFF6FF';
-            alertEl.style.border = '1px solid #BFDBFE';
-            alertEl.style.color = '#1E40AF';
           } else {
             alertEl.innerHTML = `<strong>Error de autenticación:</strong> ${authError}`;
           }
@@ -666,79 +812,6 @@
       }
     }
 
-    function openGoogleAccountChooser() {
-      const overlay = document.getElementById('google-chooser-overlay');
-      overlay.classList.remove('hidden');
-      const fb = document.getElementById('chooser-feedback');
-      fb.style.display = 'none';
-    }
-
-    function closeGoogleAccountChooser() {
-      const overlay = document.getElementById('google-chooser-overlay');
-      overlay.classList.add('hidden');
-    }
-
-    async function selectGoogleAccount(email, fullName, isInstitutional) {
-      const fb = document.getElementById('chooser-feedback');
-      const mainAlert = document.getElementById('google-auth-alert');
-
-      try {
-        const res = await fetch('/api/auth/google', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: email,
-            fullName: fullName,
-            googleId: '11728394857201948372' + (email.includes('2201010380') ? '1' : '9')
-          })
-        });
-
-        const data = await res.json();
-        if (!res.ok) {
-          const errorMsg = data.message || "Acceso restringido. Debe iniciar sesión utilizando su correo institucional de la Universidad Nacional de Cañete (@undc.edu.pe).";
-          fb.style.display = 'block';
-          fb.style.background = '#371A1A';
-          fb.style.color = '#FCA5A5';
-          fb.style.border = '1px solid #7F1D1D';
-          fb.innerHTML = `
-            <div style="font-weight:700; margin-bottom:4px; font-size:13px; color:#EF4444;">Acceso restringido</div>
-            <div>${errorMsg}</div>
-            <div style="font-size:11px; margin-top:6px; color:#F87171;">Seleccione una cuenta institucional válida para continuar.</div>
-          `;
-
-          if (mainAlert) {
-            mainAlert.style.display = 'block';
-            mainAlert.innerHTML = `
-              <div style="font-weight:700; margin-bottom:4px; font-size:13px; color:#B91C1C;">Acceso Restringido</div>
-              <div>${errorMsg}</div>
-            `;
-            mainAlert.style.background = '#FEE2E2';
-            mainAlert.style.border = '1px solid #F87171';
-            mainAlert.style.color = '#991B1B';
-          }
-          return;
-        }
-
-        closeGoogleAccountChooser();
-        toast('Bienvenido ' + data.user.fullName + ' (@undc.edu.pe)');
-        STATE.activeTab = data.user.role === 'solicitante' ? 'sol-nuevo' : 'dashboard';
-        await loadState();
-      } catch (err) {
-        fb.style.display = 'block';
-        fb.style.background = '#371A1A';
-        fb.style.color = '#FCA5A5';
-        fb.innerHTML = 'Error al comunicar con el servidor institucional.';
-      }
-    }
-
-    function promptAnotherGoogleAccount() {
-      const email = prompt('Ingrese su correo institucional de la UNDC (ej: 2201010380@undc.edu.pe o docente@undc.edu.pe):');
-      if (!email) return;
-      const cleanEmail = email.trim().toLowerCase();
-      const namePart = cleanEmail.split('@')[0].toUpperCase();
-      selectGoogleAccount(cleanEmail, namePart, cleanEmail.endsWith('@undc.edu.pe'));
-    }
-
     async function loadState() {
       const res = await fetch('/api/state');
       const data = await res.json();
@@ -747,55 +820,15 @@
       STATE.dbStatus = data.dbStatus;
       STATE.tickets = data.tickets || [];
       STATE.catalogs = data.catalogs || {};
-      STATE.slaPolicies = data.slaPolicies || [];
       STATE.users = data.users || [];
       STATE.auditLogs = data.auditLogs || [];
       renderApp();
     }
 
-    async function handleLogin(e) {
-      e.preventDefault();
-      const email = document.getElementById('login-email').value;
-      const password = document.getElementById('login-pass').value;
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast(data.message || 'Error de autenticación');
-        return false;
-      }
-      toast('Sesión iniciada correctamente');
-      STATE.activeTab = data.user.role === 'solicitante' ? 'sol-nuevo' : 'dashboard';
-      await loadState();
-      return false;
-    }
-
-    async function handleRegister(e) {
-      e.preventDefault();
-      const fullName = document.getElementById('reg-name').value;
-      const email = document.getElementById('reg-email').value;
-      const department = document.getElementById('reg-dept').value;
-      const password = document.getElementById('reg-pass').value;
-      const res = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fullName, email, department, password })
-      });
-      const data = await res.json();
-      toast(data.message);
-      if (res.ok) {
-        document.getElementById('login-email').value = email;
-        showRegister(false);
-      }
-      return false;
-    }
-
     async function handleLogout() {
       await fetch('/api/auth/logout', { method: 'POST' });
       STATE.user = null;
+      toggleMobileSidebar(false);
       renderApp();
     }
 
@@ -805,6 +838,7 @@
       }
       STATE.activeTab = tab;
       if (ticketId !== null) STATE.selectedTicketId = ticketId;
+      toggleMobileSidebar(false);
       if (pushHist && STATE.user) {
         try {
           window.history.pushState({ tab: tab, ticketId: STATE.selectedTicketId }, '', '#' + tab);
@@ -828,6 +862,56 @@
         setTab(def, null, false);
       }
     });
+
+    // Helper para generar una fila de ticket claramente diferenciada si está resuelta
+    function buildTicketRowHtml(t, showRequester = true, showCategory = true, showAssigned = true, actionLabel = 'Abrir Ticket') {
+      const isResolved = t.statusCode === 'CERRADO';
+      const isInvalid = t.statusCode === 'INVALIDADO';
+      const isPending = t.statusCode === 'PENDIENTE';
+
+      const rowClass = isResolved ? 'tr-resuelto' : (isInvalid ? 'tr-invalidado' : (isPending ? 'tr-pendiente' : 'tr-activo'));
+
+      const codeDisplay = isResolved
+        ? `<span class="ticket-code-pill" title="Ticket Resuelto y Concluido">✓ ${t.code}</span>`
+        : (isInvalid
+            ? `<span style="color:#991B1B; font-weight:800; text-decoration:line-through;">✕ ${t.code}</span>`
+            : `<strong style="color:#06285C;">${t.code}</strong>`);
+
+      const prioBadge = (isPending || t.priorityCode === 'PENDIENTE')
+        ? `<span class="badge" style="background:#FEF3C7; color:#92400E;">⏳ Pendiente</span>`
+        : `<span class="badge b-${t.priorityCode}">${t.priorityName}</span>`;
+
+      const statusBadge = isResolved
+        ? `<span class="badge b-RESUELTO">✅ Resuelto / Concluido</span>`
+        : (isInvalid
+            ? `<span class="badge b-CRITICA">🚫 Invalidado</span>`
+            : `<span class="badge b-BAJA">⚙️ ${t.statusName}</span>`);
+
+      const solutionSnippet = (isResolved && t.solutionSummary)
+        ? `<div style="font-size:11.5px; color:#15803D; margin-top:3px; font-weight:600;">✓ Solución: ${t.solutionSummary}</div>`
+        : '';
+
+      return `
+        <tr class="${rowClass}">
+          <td>${codeDisplay}</td>
+          ${showRequester ? `<td><div style="font-weight:600;">${t.requesterName}</div><div style="font-size:11px; color:#64748B;">${t.location || ''}</div></td>` : ''}
+          <td class="ticket-title-cell">
+            <div style="font-weight:700; color:${isResolved ? '#14532D' : '#0F172A'};">${t.title}</div>
+            ${!showRequester ? `<div style="font-size:11.5px; color:#64748B;">📍 ${t.location || '-'} · 🕒 ${t.createdAt}</div>` : ''}
+            ${solutionSnippet}
+          </td>
+          ${showCategory ? `<td><span style="font-size:12px; color:#334155;">${t.category || 'Sin clasificar'}</span></td>` : ''}
+          <td>${prioBadge}</td>
+          <td>${statusBadge}</td>
+          ${showAssigned ? `<td style="font-size:12.5px;">${t.assignedJpName}</td>` : ''}
+          <td>
+            <button class="btn ${isResolved ? 'btn-outline' : 'btn-action'}" style="padding:6px 12px; font-size:12px;" onclick="setTab('detalle', ${t.id})">
+              ${isResolved ? '👁️ Ver Solución' : actionLabel}
+            </button>
+          </td>
+        </tr>
+      `;
+    }
 
     function renderApp() {
       const authScreen = document.getElementById('screen-auth');
@@ -926,11 +1010,11 @@
               <div class="grid-2">
                 <div class="form-group">
                   <label class="form-label">Solicitante (Automático de sesión)</label>
-                  <input class="form-input" value="${u.fullName}" disabled />
+                  <input class="form-input" value="${u.fullName}" disabled style="background:#F8FAFC;" />
                 </div>
                 <div class="form-group">
                   <label class="form-label">Correo Institucional Verificado</label>
-                  <input class="form-input" value="${u.email}" disabled />
+                  <input class="form-input" value="${u.email}" disabled style="background:#F8FAFC;" />
                 </div>
               </div>
               <div class="form-group">
@@ -969,34 +1053,65 @@
 
       if (STATE.activeTab === 'sol-lista') {
         titleEl.textContent = 'Mis Solicitudes Registradas y Seguimiento';
-        const rows = STATE.tickets.map(t => {
-          const prioBadge = t.statusCode === 'PENDIENTE'
-            ? `<span class="badge" style="background:#F1F5F9; color:#64748B;">Pendiente</span>`
-            : `<span class="badge b-${t.priorityCode}">${t.priorityName}</span>`;
-          const statusClass = t.statusCode === 'INVALIDADO' ? 'b-CRITICA' : (t.statusCode === 'CERRADO' ? 'b-CERRADO' : 'b-BAJA');
+        const activas = STATE.tickets.filter(t => t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO');
+        const resueltas = STATE.tickets.filter(t => t.statusCode === 'CERRADO');
+        const invalidadas = STATE.tickets.filter(t => t.statusCode === 'INVALIDADO');
+
+        const renderSolTable = (list) => {
+          if (list.length === 0) return '<p style="text-align:center; padding:16px; color:#64748B;">No hay solicitudes en este grupo.</p>';
+          const rows = list.map(t => buildTicketRowHtml(t, false, false, false, 'Ver seguimiento')).join('');
           return `
-            <tr>
-              <td><strong>${t.code}</strong></td>
-              <td>${t.title}</td>
-              <td>${t.location}</td>
-              <td>${prioBadge}</td>
-              <td><span class="badge ${statusClass}">${t.publicStatus}</span></td>
-              <td>${t.createdAt}</td>
-              <td><button class="btn btn-outline" onclick="setTab('detalle', ${t.id})">Ver seguimiento</button></td>
-            </tr>
-          `;
-        }).join('');
-        container.innerHTML = `
-          <div class="card">
-            <div class="card-head">
-              <h3>Mis Solicitudes (${STATE.tickets.length})</h3>
-              <button class="btn btn-blue" onclick="setTab('sol-nuevo')">+ Nueva Solicitud</button>
+            <div class="table-wrap">
+              <table class="table">
+                <thead><tr><th>Código</th><th>Solicitud y Ubicación</th><th>Prioridad</th><th>Estado</th><th>Acción</th></tr></thead>
+                <tbody>${rows}</tbody>
+              </table>
             </div>
-            <table class="table">
-              <thead><tr><th>Código</th><th>Título</th><th>Ubicación</th><th>Prioridad</th><th>Estado</th><th>Fecha</th><th>Acción</th></tr></thead>
-              <tbody>${rows}</tbody>
-            </table>
+          `;
+        };
+
+        container.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+            <div>
+              <h3 style="color:#001C45; font-size:16px; font-weight:800;">Mis Solicitudes (${STATE.tickets.length})</h3>
+              <p style="font-size:12.5px; color:#64748B;">Haz clic en cada bloque para desplegar o contraer tus solicitudes.</p>
+            </div>
+            <button class="btn btn-blue" onclick="setTab('sol-nuevo')">+ Nueva Solicitud</button>
           </div>
+
+          <details class="collapsible-card" open style="border-left:4px solid #1769E0;">
+            <summary>
+              <div class="summary-title">⏳ Solicitudes Activas / En Atención (${activas.length})</div>
+              <div class="summary-right">
+                <span class="badge b-BAJA">En seguimiento</span>
+                <span class="chevron-icon">▼</span>
+              </div>
+            </summary>
+            <div class="collapsible-body">${renderSolTable(activas)}</div>
+          </details>
+
+          <details class="collapsible-card" ${activas.length === 0 ? 'open' : ''} style="border-left:4px solid #16A34A;">
+            <summary>
+              <div class="summary-title">✅ Solicitudes Resueltas / Concluidas (${resueltas.length})</div>
+              <div class="summary-right">
+                <span class="badge b-RESUELTO">Solucionadas</span>
+                <span class="chevron-icon">▼</span>
+              </div>
+            </summary>
+            <div class="collapsible-body">${renderSolTable(resueltas)}</div>
+          </details>
+
+          ${invalidadas.length > 0 ? `
+          <details class="collapsible-card" style="border-left:4px solid #EF4444;">
+            <summary>
+              <div class="summary-title">🚫 Solicitudes Desistidas / Invalidadas (${invalidadas.length})</div>
+              <div class="summary-right">
+                <span class="badge b-CRITICA">Desistidas</span>
+                <span class="chevron-icon">▼</span>
+              </div>
+            </summary>
+            <div class="collapsible-body">${renderSolTable(invalidadas)}</div>
+          </details>` : ''}
         `;
         return;
       }
@@ -1008,17 +1123,20 @@
         const aten = STATE.tickets.filter(t => ['ASIGNADO', 'EN_ATENCION', 'TRABAJO_JP_TERMINADO'].includes(t.statusCode)).length;
         const cerr = STATE.tickets.filter(t => t.statusCode === 'CERRADO').length;
 
-        const rows = STATE.tickets.map(t => `
-          <tr>
-            <td><strong>${t.code}</strong></td>
-            <td>${t.requesterName}</td>
-            <td>${t.title}</td>
-            <td><span class="badge b-${t.priorityCode}">${t.priorityName}</span></td>
-            <td><span class="badge b-${t.statusCode === 'CERRADO' ? 'CERRADO' : 'BAJA'}">${t.statusName}</span></td>
-            <td>${t.assignedJpName}</td>
-            <td><button class="btn btn-action" onclick="setTab('detalle', ${t.id})">Gestionar / Ver</button></td>
-          </tr>
-        `).join('');
+        const activasList = STATE.tickets.filter(t => t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO');
+        const resueltasList = STATE.tickets.filter(t => t.statusCode === 'CERRADO');
+
+        const renderDashTable = (list) => {
+          if (list.length === 0) return '<p style="text-align:center; padding:18px; color:#64748B;">No hay solicitudes en esta sección.</p>';
+          return `
+            <div class="table-wrap">
+              <table class="table">
+                <thead><tr><th>Código</th><th>Solicitante</th><th>Título</th><th>Categoría</th><th>Prioridad</th><th>Estado</th><th>Responsable</th><th>Acción</th></tr></thead>
+                <tbody>${list.map(t => buildTicketRowHtml(t, true, true, true, 'Gestionar / Ver')).join('')}</tbody>
+              </table>
+            </div>
+          `;
+        };
 
         container.innerHTML = `
           <div class="welcome-hero">
@@ -1026,100 +1144,107 @@
               <h2>${u.role === 'admin_general' ? 'Panel de Supervisión General — ' + u.fullName : 'Panel Operativo — ' + u.fullName}</h2>
               <p>${STATE.dbStatus}</p>
             </div>
+            <button class="btn btn-yellow" onclick="setTab('solicitudes')">Ver Bandeja Completa →</button>
           </div>
           <div class="kpi-grid-4">
-            <div class="kpi-card"><div class="lbl">Total Solicitudes</div><div class="val">${total}</div><div class="sub" style="color:#1769E0;">En base de datos</div></div>
-            <div class="kpi-card"><div class="lbl">Pendientes</div><div class="val">${pend}</div><div class="sub" style="color:#785600;">Por clasificar/asignar</div></div>
-            <div class="kpi-card"><div class="lbl">En Atención / Verificación</div><div class="val">${aten}</div><div class="sub" style="color:#1769E0;">Seguimiento activo</div></div>
-            <div class="kpi-card"><div class="lbl">Cerrados Definitivamente</div><div class="val">${cerr}</div><div class="sub" style="color:#009B60;">Resueltos y concluidos</div></div>
+            <div class="kpi-card"><div class="lbl">Total Solicitudes</div><div class="val">${total}</div><div class="sub" style="color:#1769E0;">Registradas en BD</div></div>
+            <div class="kpi-card"><div class="lbl">Pendientes</div><div class="val">${pend}</div><div class="sub" style="color:#D97706;">Por clasificar / asignar</div></div>
+            <div class="kpi-card"><div class="lbl">En Atención Activa</div><div class="val">${aten}</div><div class="sub" style="color:#1769E0;">En proceso técnico</div></div>
+            <div class="kpi-card" style="border-bottom:3px solid #16A34A;"><div class="lbl">Resueltos / Cerrados</div><div class="val" style="color:#15803D;">${cerr}</div><div class="sub" style="color:#009B60;">✓ Atención finalizada</div></div>
           </div>
-          <div class="card">
-            <div class="card-head"><h3>Bandeja de Solicitudes</h3></div>
-            <table class="table">
-              <thead><tr><th>Código</th><th>Solicitante</th><th>Título</th><th>Prioridad</th><th>Estado</th><th>Responsable</th><th>Acción</th></tr></thead>
-              <tbody>${rows}</tbody>
-            </table>
-          </div>
+
+          <details class="collapsible-card" open style="border-left:4px solid #1769E0;">
+            <summary>
+              <div class="summary-title">🔥 Bandeja de Solicitudes Pendientes y En Atención (${activasList.length})</div>
+              <div class="summary-right">
+                <span class="badge b-BAJA">Desplegable</span>
+                <span class="chevron-icon">▼</span>
+              </div>
+            </summary>
+            <div class="collapsible-body">
+              ${renderDashTable(activasList)}
+            </div>
+          </details>
+
+          <details class="collapsible-card" style="border-left:4px solid #16A34A;">
+            <summary>
+              <div class="summary-title">✅ Historial de Solicitudes Resueltas (${resueltasList.length})</div>
+              <div class="summary-right">
+                <span class="badge b-RESUELTO">Concluidas</span>
+                <span class="chevron-icon">▼</span>
+              </div>
+            </summary>
+            <div class="collapsible-body">
+              ${renderDashTable(resueltasList)}
+            </div>
+          </details>
         `;
         return;
       }
 
       if (STATE.activeTab === 'solicitudes') {
-        if (u.role === 'jefe_practicas') {
-          titleEl.textContent = 'Mis Tareas Asignadas (Jefe de Prácticas)';
-          const enProceso = STATE.tickets.filter(t => t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO');
-          const resueltas = STATE.tickets.filter(t => t.statusCode === 'CERRADO');
+        const enProceso = STATE.tickets.filter(t => t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO');
+        const resueltas = STATE.tickets.filter(t => t.statusCode === 'CERRADO');
+        const invalidadas = STATE.tickets.filter(t => t.statusCode === 'INVALIDADO');
 
-          const renderTaskRows = (list) => {
-            if (!list || list.length === 0) {
-              return '<tr><td colspan="7" style="text-align:center; padding:20px; color:#64748B;">No hay tareas en esta categoría.</td></tr>';
-            }
-            return list.map(t => `
-              <tr>
-                <td><strong>${t.code}</strong></td>
-                <td>${t.requesterName}</td>
-                <td>${t.title}</td>
-                <td>${t.location || '-'}</td>
-                <td><span class="badge b-${t.priorityCode}">${t.priorityName}</span></td>
-                <td><span class="badge b-${t.statusCode === 'CERRADO' ? 'CERRADO' : 'BAJA'}">${t.statusName}</span></td>
-                <td><button class="btn btn-action" onclick="setTab('detalle', ${t.id})">Atender / Ver</button></td>
-              </tr>
-            `).join('');
-          };
+        titleEl.textContent = u.role === 'jefe_practicas' ? 'Mis Tareas Asignadas (Jefe de Prácticas)' : 'Gestión General de Solicitudes';
 
-          container.innerHTML = `
-            <div class="card" style="margin-bottom:20px; border-left:4px solid #1769E0;">
-              <div class="card-head" style="display:flex; justify-content:space-between; align-items:center;">
-                <h3>⏳ Tareas en Proceso (${enProceso.length})</h3>
-                <span class="badge b-BAJA">Atención Activa</span>
-              </div>
-              <p style="font-size:13px; color:#64748B; margin-bottom:12px;">Solicitudes asignadas que requieren atención, avance técnico o resolución en campo.</p>
-              <div style="overflow-x:auto;">
-                <table class="table">
-                  <thead><tr><th>Código</th><th>Solicitante</th><th>Título</th><th>Ubicación</th><th>Prioridad</th><th>Estado</th><th>Acción</th></tr></thead>
-                  <tbody>${renderTaskRows(enProceso)}</tbody>
-                </table>
-              </div>
-            </div>
-
-            <div class="card" style="border-left:4px solid #16A34A;">
-              <div class="card-head" style="display:flex; justify-content:space-between; align-items:center;">
-                <h3>✅ Tareas Resueltas / Concluidas (${resueltas.length})</h3>
-                <span class="badge b-RESUELTO">Atención Finalizada</span>
-              </div>
-              <p style="font-size:13px; color:#64748B; margin-bottom:12px;">Historial de solicitudes resueltas satisfactoriamente por tu gestión técnica.</p>
-              <div style="overflow-x:auto;">
-                <table class="table">
-                  <thead><tr><th>Código</th><th>Solicitante</th><th>Título</th><th>Ubicación</th><th>Prioridad</th><th>Estado</th><th>Acción</th></tr></thead>
-                  <tbody>${renderTaskRows(resueltas)}</tbody>
-                </table>
-              </div>
+        const renderGroupTable = (list, btnText) => {
+          if (!list || list.length === 0) {
+            return '<p style="text-align:center; padding:20px; color:#64748B;">No hay registros en esta sección.</p>';
+          }
+          return `
+            <div class="table-wrap">
+              <table class="table">
+                <thead><tr><th>Código</th><th>Solicitante</th><th>Título</th><th>Categoría</th><th>Prioridad</th><th>Estado</th><th>Asignado a</th><th>Acción</th></tr></thead>
+                <tbody>${list.map(t => buildTicketRowHtml(t, true, true, true, btnText)).join('')}</tbody>
+              </table>
             </div>
           `;
-          return;
-        }
+        };
 
-        titleEl.textContent = 'Gestión de Solicitudes';
-        const rows = STATE.tickets.map(t => `
-          <tr>
-            <td><strong>${t.code}</strong></td>
-            <td>${t.requesterName}</td>
-            <td>${t.title}</td>
-            <td>${t.category}</td>
-            <td><span class="badge b-${t.priorityCode}">${t.priorityName}</span></td>
-            <td><span class="badge b-${t.statusCode === 'CERRADO' ? 'CERRADO' : 'BAJA'}">${t.statusName}</span></td>
-            <td>${t.assignedJpName}</td>
-            <td><button class="btn btn-action" onclick="setTab('detalle', ${t.id})">Abrir Ticket</button></td>
-          </tr>
-        `).join('');
         container.innerHTML = `
-          <div class="card">
-            <div class="card-head"><h3>Listado de Solicitudes (${STATE.tickets.length})</h3></div>
-            <table class="table">
-              <thead><tr><th>Código</th><th>Solicitante</th><th>Título</th><th>Categoría</th><th>Prioridad</th><th>Estado</th><th>Asignado a</th><th>Acción</th></tr></thead>
-              <tbody>${rows}</tbody>
-            </table>
-          </div>
+          <details class="collapsible-card" open style="border-left:4px solid #1769E0;">
+            <summary>
+              <div class="summary-title">⏳ Solicitudes en Proceso y Pendientes (${enProceso.length})</div>
+              <div class="summary-right">
+                <span class="badge b-BAJA">Atención Activa</span>
+                <span class="chevron-icon">▼</span>
+              </div>
+            </summary>
+            <div class="collapsible-body">
+              <p style="font-size:12.5px; color:#64748B; margin-bottom:12px;">Solicitudes que requieren clasificación, asignación o resolución técnica.</p>
+              ${renderGroupTable(enProceso, u.role === 'jefe_practicas' ? 'Atender / Ver' : 'Gestionar Ticket')}
+            </div>
+          </details>
+
+          <details class="collapsible-card" ${enProceso.length === 0 ? 'open' : ''} style="border-left:4px solid #16A34A;">
+            <summary>
+              <div class="summary-title">✅ Solicitudes Resueltas / Concluidas (${resueltas.length})</div>
+              <div class="summary-right">
+                <span class="badge b-RESUELTO">Atención Finalizada</span>
+                <span class="chevron-icon">▼</span>
+              </div>
+            </summary>
+            <div class="collapsible-body">
+              <p style="font-size:12.5px; color:#15803D; margin-bottom:12px;">Solicitudes atendidas y cerradas satisfactoriamente (diferenciadas en color verde).</p>
+              ${renderGroupTable(resueltas, 'Ver Expediente')}
+            </div>
+          </details>
+
+          ${invalidadas.length > 0 ? `
+          <details class="collapsible-card" style="border-left:4px solid #EF4444;">
+            <summary>
+              <div class="summary-title">🚫 Solicitudes Invalidadas por Usuario (${invalidadas.length})</div>
+              <div class="summary-right">
+                <span class="badge b-CRITICA">Desistidas</span>
+                <span class="chevron-icon">▼</span>
+              </div>
+            </summary>
+            <div class="collapsible-body">
+              ${renderGroupTable(invalidadas, 'Ver Registro')}
+            </div>
+          </details>` : ''}
         `;
         return;
       }
@@ -1127,10 +1252,10 @@
       if (STATE.activeTab === 'detalle') {
         const t = STATE.tickets.find(x => x.id === STATE.selectedTicketId) || STATE.tickets[0];
         if (!t) { setTab('dashboard'); return; }
-        titleEl.textContent = 'Detalle y Gestión de Ticket ' + t.code;
+        titleEl.textContent = 'Expediente de Ticket ' + t.code;
 
         const histRows = (t.history || []).map(h => `
-          <tr><td>${h.date}</td><td><strong>${h.actor}</strong></td><td>${h.role}</td><td>${h.action}</td><td>${h.detail}</td></tr>
+          <tr><td style="white-space:nowrap;">${h.date}</td><td><strong>${h.actor}</strong></td><td>${h.role}</td><td><span class="badge b-BAJA">${h.action}</span></td><td>${h.detail}</td></tr>
         `).join('');
 
         let actionsHtml = '';
@@ -1140,7 +1265,6 @@
 
           let step2Html = '';
           if (isAssignedToMe) {
-            // El administrador tomó la solicitud y ahora tiene el panel de atención operativa (igual que el JP)
             step2Html = `
               <div class="card" style="border-left:4px solid #16A34A;">
                 <div class="card-head">
@@ -1161,7 +1285,6 @@
               </div>
             `;
           } else if (isAssignedToJp) {
-            // La solicitud ya fue derivada a un JP
             step2Html = `
               <div class="card" style="border-left:4px solid #3B82F6;">
                 <div class="card-head">
@@ -1184,7 +1307,6 @@
               </div>
             `;
           } else {
-            // La solicitud aún no ha sido asignada a nadie
             const jps = (STATE.users || []).filter(x => x.role === 'jefe_practicas' && x.isActive).map(j => `<option value="${j.id}">${j.fullName} (${j.email})</option>`).join('');
             step2Html = `
               <div class="card">
@@ -1259,7 +1381,7 @@
                   <label class="form-label">Detalle del Avance o Solución Aplicada *</label>
                   <textarea id="jp-prog" rows="3" class="form-input" placeholder="Describa el trabajo realizado o la solución aplicada" required></textarea>
                 </div>
-                <div style="display:flex; gap:10px;">
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
                   <button type="submit" class="btn btn-action">Registrar Avance Parcial</button>
                   <button type="button" class="btn btn-green" onclick="submitProgress(event, ${t.id}, true)">✓ Marcar Trabajo Concluido y Cerrar Solicitud</button>
                 </div>
@@ -1281,40 +1403,48 @@
                   <label class="form-label">Motivo o comentario de invalidación (Opcional)</label>
                   <input id="inv-reason" class="form-input" placeholder="Ej. Me equivoqué al registrar / Ya fue solucionado" />
                 </div>
-                <button type="submit" class="btn" style="background:#DC2626; color:#FFFFFF;">Invalidar Ticket (Desistir)</button>
+                <button type="submit" class="btn btn-red">Invalidar Ticket (Desistir)</button>
               </form>
             </div>
           `;
         }
 
-        const badgeClass = t.statusCode === 'INVALIDADO' ? 'b-CRITICA' : (t.statusCode === 'PENDIENTE' ? 'b-BAJA' : 'b-' + t.priorityCode);
+        const isResolved = t.statusCode === 'CERRADO';
+        const badgeClass = t.statusCode === 'INVALIDADO' ? 'b-CRITICA' : (isResolved ? 'b-RESUELTO' : (t.statusCode === 'PENDIENTE' ? 'b-BAJA' : 'b-' + t.priorityCode));
         const badgeText = t.statusCode === 'INVALIDADO'
-          ? 'Invalidado por usuario'
-          : (t.statusCode === 'PENDIENTE' ? 'Prioridad: Pendiente · ' + t.statusName : 'Prioridad ' + t.priorityName + ' · ' + t.statusName);
+          ? '🚫 Invalidado por usuario'
+          : (isResolved ? '✅ RESUELTO Y CONCLUIDO' : (t.statusCode === 'PENDIENTE' ? 'Prioridad: Pendiente · ' + t.statusName : 'Prioridad ' + t.priorityName + ' · ' + t.statusName));
 
         container.innerHTML = `
-          <div style="margin-bottom:12px;">
+          <div style="margin-bottom:14px;">
             <button class="btn btn-outline" onclick="setTab('${u.role === 'solicitante' ? 'sol-lista' : 'solicitudes'}')">← Volver al listado</button>
           </div>
-          <div class="card">
+          <div class="card" style="${isResolved ? 'border: 2px solid #16A34A; background: #F0FDF4;' : ''}">
             <div class="card-head">
-              <h3>Expediente de Solicitud ${t.code} — ${t.title}</h3>
+              <h3>${isResolved ? '✅ ' : ''}Expediente de Solicitud ${t.code} — ${t.title}</h3>
               <span class="badge ${badgeClass}">${badgeText}</span>
             </div>
             <p><strong>Solicitante:</strong> ${t.requesterName} (${t.requesterEmail}) &nbsp;|&nbsp; <strong>Ubicación:</strong> ${t.location}</p>
             <p style="margin-top:6px;"><strong>Descripción:</strong> ${t.description}</p>
-            <p style="margin-top:6px;"><strong>Clasificación:</strong> ${t.category} › ${t.subcategory} &nbsp;|&nbsp; <strong>Responsable JP:</strong> ${t.assignedJpName}</p>
+            <p style="margin-top:6px;"><strong>Clasificación:</strong> ${t.category} › ${t.subcategory} &nbsp;|&nbsp; <strong>Responsable:</strong> ${t.assignedJpName}</p>
             ${t.statusCode === 'INVALIDADO' ? `<div style="margin-top:12px; padding:12px; background:#FEE2E2; border:1px solid #FCA5A5; border-radius:8px; color:#991B1B;"><strong>Ticket Invalidado por el Usuario:</strong> Esta solicitud fue desistida por el solicitante y ya no continuará en atención.</div>` : ''}
-            ${t.solutionSummary ? `<div style="margin-top:12px; padding:12px; background:#D1FAE5; border-radius:8px; color:#065F46;"><strong>Solución Registrada:</strong> ${t.solutionSummary}</div>` : ''}
+            ${t.solutionSummary ? `<div style="margin-top:14px; padding:14px; background:#DCFCE7; border:1px solid #86EFAC; border-radius:10px; color:#14532D;"><strong>✅ Solución Técnica Registrada:</strong> ${t.solutionSummary}</div>` : ''}
           </div>
           ${actionsHtml}
-          <div class="card">
-            <div class="card-head"><h3>Historial Cronológico de Seguimiento y Auditoría del Ticket</h3></div>
-            <table class="table">
-              <thead><tr><th>Fecha y Hora</th><th>Responsable</th><th>Rol</th><th>Acción</th><th>Detalle</th></tr></thead>
-              <tbody>${histRows}</tbody>
-            </table>
-          </div>
+          <details class="collapsible-card" open>
+            <summary>
+              <div class="summary-title">🕒 Historial Cronológico de Seguimiento (${(t.history || []).length})</div>
+              <div class="summary-right"><span class="chevron-icon">▼</span></div>
+            </summary>
+            <div class="collapsible-body">
+              <div class="table-wrap">
+                <table class="table">
+                  <thead><tr><th>Fecha y Hora</th><th>Responsable</th><th>Rol</th><th>Acción</th><th>Detalle</th></tr></thead>
+                  <tbody>${histRows}</tbody>
+                </table>
+              </div>
+            </div>
+          </details>
         `;
         return;
       }
@@ -1326,35 +1456,22 @@
           ? teamUsers.map(usr => {
               const isGoogle = usr.auth_provider === 'google' || !!usr.google_sub;
               const authBadge = isGoogle
-                ? `<span class="badge" style="background:#EBF2FF; color:#06285C; border:1px solid #A8C7FA; font-weight:700; display:inline-flex; align-items:center; gap:5px;">
-                    <svg width="12" height="12" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
-                    Google Workspace
-                   </span>`
-                : `<span class="badge b-BAJA">Tradicional / Local</span>`;
+                ? `<span class="badge" style="background:#EBF2FF; color:#06285C; border:1px solid #A8C7FA; font-weight:700;">Google Workspace</span>`
+                : `<span class="badge b-BAJA">Pre-registrado</span>`;
 
               const emailVerifiedBadge = usr.email_verified || usr.emailConfirmed
                 ? `<span style="font-size:11px; color:#16A34A; font-weight:700;">✓ Verificado</span>`
                 : `<span style="font-size:11px; color:#D97706; font-weight:700;">Pendiente</span>`;
 
-              const discreteId = usr.google_sub
-                ? `<div style="font-size:10px; color:#64748B; font-family:monospace;" title="Google Sub ID: ${usr.google_sub}">sub: ${usr.google_sub.substring(0, 10)}...</div>`
-                : `<div style="font-size:10px; color:#94A3B8; font-family:monospace;">id: ${usr.id}</div>`;
-
-              const lastLogin = usr.last_login_at || 'Sin registros';
+              const lastLogin = usr.last_login_at || 'Sin ingresos aún';
 
               return `
                 <tr>
-                  <td>
-                    <strong>${usr.fullName}</strong>
-                    ${discreteId}
-                  </td>
-                  <td>
-                    ${usr.email}
-                    <div>${emailVerifiedBadge}</div>
-                  </td>
+                  <td><strong>${usr.fullName}</strong></td>
+                  <td>${usr.email}<div>${emailVerifiedBadge}</div></td>
                   <td>${authBadge}</td>
                   <td>
-                    <select class="form-input" style="padding:4px 8px; font-size:12px; height:auto; min-width:130px;" onchange="changeUserRole('${usr.id}', this.value)" ${usr.id === u.id ? 'title="No puede cambiar su propio rol de administrador"' : ''}>
+                    <select class="form-input" style="padding:5px 8px; font-size:12px; height:auto; min-width:140px;" onchange="changeUserRole('${usr.id}', this.value)" ${usr.id === u.id ? 'title="No puede cambiar su propio rol de administrador"' : ''}>
                       <option value="jefe_practicas" ${usr.role === 'jefe_practicas' ? 'selected' : ''}>Jefe de Prácticas (JP)</option>
                       <option value="admin_general" ${usr.role === 'admin_general' ? 'selected' : ''}>Administrador General</option>
                       <option value="solicitante" style="color:#DC2626; font-weight:bold;">Remover (Hacer Solicitante)</option>
@@ -1363,8 +1480,7 @@
                   <td><span style="font-size:12px; color:#475569;">${lastLogin}</span></td>
                   <td><span class="badge ${usr.isActive ? 'b-RESUELTO' : 'b-CRITICA'}">${usr.isActive ? 'Activo' : 'Deshabilitado'}</span></td>
                   <td>
-                    ${usr.id !== u.id ? `<button class="btn btn-outline" style="padding:4px 10px; font-size:11.5px;" onclick="toggleUser('${usr.id}')">${usr.isActive ? 'Deshabilitar' : 'Habilitar'}</button>` : '<span style="font-size:11.5px; color:#64748B; font-weight:700;">Sesión Activa</span>'}
-                    ${isGoogle ? `<div style="font-size:10px; color:#64748B; margin-top:2px;">Federado (SSO)</div>` : ''}
+                    ${usr.id !== u.id ? `<button class="btn btn-outline" style="padding:5px 10px; font-size:11.5px;" onclick="toggleUser('${usr.id}')">${usr.isActive ? 'Deshabilitar' : 'Habilitar'}</button>` : '<span style="font-size:11.5px; color:#64748B; font-weight:700;">Sesión Activa</span>'}
                   </td>
                 </tr>
               `;
@@ -1374,7 +1490,7 @@
         container.innerHTML = `
           <div class="card" style="margin-bottom:20px;">
             <div class="card-head"><h3>Agregar Integrante al Equipo Técnico o Administrativo</h3></div>
-            <form onsubmit="return createOrAssignUser(event)" style="display:grid; grid-template-columns: 2fr 1.5fr auto; gap:16px; align-items:end;">
+            <form class="form-inline-3" onsubmit="return createOrAssignUser(event)" style="display:grid; grid-template-columns: 2fr 1.5fr auto; gap:16px; align-items:end;">
               <div class="form-group" style="margin-bottom:0;">
                 <label class="form-label">Correo Institucional UNDC *</label>
                 <input type="email" id="new-user-email" class="form-input" placeholder="ejemplo@undc.edu.pe" required />
@@ -1389,35 +1505,111 @@
               <button type="submit" class="btn btn-blue" style="height:42px; white-space:nowrap;">+ Asignar Rol y Permisos</button>
             </form>
           </div>
-          <div class="card">
-            <div class="card-head"><h3>Personal Técnico y Administrativo Habilitado (${teamUsers.length})</h3></div>
-            <table class="table">
-              <thead><tr><th>Usuario e Identidad</th><th>Correo Institucional</th><th>Método de Acceso</th><th>Rol Asignado</th><th>Último Acceso</th><th>Estado</th><th>Acción</th></tr></thead>
-              <tbody>${rows}</tbody>
-            </table>
-          </div>
+
+          <details class="collapsible-card" open>
+            <summary>
+              <div class="summary-title">👥 Personal Técnico y Administrativo Habilitado (${teamUsers.length})</div>
+              <div class="summary-right"><span class="chevron-icon">▼</span></div>
+            </summary>
+            <div class="collapsible-body">
+              <div class="table-wrap">
+                <table class="table">
+                  <thead><tr><th>Usuario</th><th>Correo Institucional</th><th>Acceso</th><th>Rol Asignado</th><th>Último Acceso</th><th>Estado</th><th>Acción</th></tr></thead>
+                  <tbody>${rows}</tbody>
+                </table>
+              </div>
+            </div>
+          </details>
         `;
         return;
       }
 
       if (STATE.activeTab === 'reportes' && u.role === 'admin_general') {
-        titleEl.textContent = 'Reportes Estadísticos y Exportación';
-        const rows = STATE.tickets.map(t => `
-          <tr><td><strong>${t.code}</strong></td><td>${t.title}</td><td>${t.category}</td><td>${t.priorityName}</td><td>${t.statusName}</td><td>${t.assignedJpName}</td><td>${t.createdAt}</td></tr>
-        `).join('');
+        titleEl.textContent = 'Reportes Ejecutivos y Exportación a Excel';
+
+        const total = STATE.tickets.length;
+        const resueltos = STATE.tickets.filter(t => t.statusCode === 'CERRADO').length;
+        const enProceso = STATE.tickets.filter(t => t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO').length;
+        const invalidados = STATE.tickets.filter(t => t.statusCode === 'INVALIDADO').length;
+        const tasaResolucion = total > 0 ? Math.round((resueltos / total) * 100) : 0;
+
+        // Filtrado de reportes
+        const filteredTickets = STATE.tickets.filter(t => {
+          if (STATE.reportFilterStatus === 'RESUELTOS' && t.statusCode !== 'CERRADO') return false;
+          if (STATE.reportFilterStatus === 'ACTIVOS' && (t.statusCode === 'CERRADO' || t.statusCode === 'INVALIDADO')) return false;
+          if (STATE.reportFilterStatus === 'INVALIDADOS' && t.statusCode !== 'INVALIDADO') return false;
+          if (STATE.reportSearchQuery) {
+            const q = STATE.reportSearchQuery.toLowerCase();
+            const match = (t.code || '').toLowerCase().includes(q) ||
+                          (t.title || '').toLowerCase().includes(q) ||
+                          (t.requesterName || '').toLowerCase().includes(q) ||
+                          (t.assignedJpName || '').toLowerCase().includes(q);
+            if (!match) return false;
+          }
+          return true;
+        });
+
+        const rows = filteredTickets.length > 0
+          ? filteredTickets.map(t => buildTicketRowHtml(t, true, true, true, 'Ver Detalle')).join('')
+          : '<tr><td colspan="8" style="text-align:center; padding:24px; color:#64748B;">No se encontraron registros con el filtro seleccionado.</td></tr>';
+
         container.innerHTML = `
-          <div class="card">
-            <div class="card-head">
-              <h3>Reporte General en Tiempo Real desde Base de Datos</h3>
-              <div style="display:flex; gap:10px;">
-                <button class="btn btn-green" onclick="exportCsv()">Exportar a Excel (.csv)</button>
+          <div class="kpi-grid-4">
+            <div class="kpi-card" style="border-top:4px solid #06285C;">
+              <div class="lbl">Total General de Tickets</div>
+              <div class="val">${total}</div>
+              <div class="sub" style="color:#1769E0;">100% registrados en BD</div>
+            </div>
+            <div class="kpi-card" style="border-top:4px solid #16A34A;">
+              <div class="lbl">Tickets Resueltos</div>
+              <div class="val" style="color:#15803D;">${resueltos}</div>
+              <div class="sub" style="color:#16A34A;">Tasa de efectividad: ${tasaResolucion}%</div>
+            </div>
+            <div class="kpi-card" style="border-top:4px solid #F59E0B;">
+              <div class="lbl">En Proceso / Pendientes</div>
+              <div class="val" style="color:#D97706;">${enProceso}</div>
+              <div class="sub" style="color:#B45309;">Atención en curso</div>
+            </div>
+            <div class="kpi-card" style="border-top:4px solid #EF4444;">
+              <div class="lbl">Desistidos por Usuario</div>
+              <div class="val" style="color:#DC2626;">${invalidados}</div>
+              <div class="sub" style="color:#EF4444;">Invalidados</div>
+            </div>
+          </div>
+
+          <div class="filter-toolbar">
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; flex:1;">
+              <strong style="font-size:13px; color:#001C45;">Filtrar Reporte:</strong>
+              <select class="form-input" style="width:auto; min-width:170px; padding:7px 12px;" onchange="STATE.reportFilterStatus=this.value; renderMainView();">
+                <option value="TODOS" ${STATE.reportFilterStatus === 'TODOS' ? 'selected' : ''}>📋 Todos los tickets (${total})</option>
+                <option value="RESUELTOS" ${STATE.reportFilterStatus === 'RESUELTOS' ? 'selected' : ''}>✅ Solo Resueltos (${resueltos})</option>
+                <option value="ACTIVOS" ${STATE.reportFilterStatus === 'ACTIVOS' ? 'selected' : ''}>⏳ En Proceso / Pendientes (${enProceso})</option>
+                <option value="INVALIDADOS" ${STATE.reportFilterStatus === 'INVALIDADOS' ? 'selected' : ''}>🚫 Invalidados (${invalidados})</option>
+              </select>
+              <input type="search" class="form-input" style="max-width:260px; padding:7px 12px;" placeholder="🔍 Buscar por código, usuario, título..." value="${STATE.reportSearchQuery}" oninput="STATE.reportSearchQuery=this.value; renderMainView();" />
+            </div>
+            <button class="btn btn-green" onclick="exportExcelReport()" style="box-shadow: 0 4px 12px rgba(0,155,96,0.25);">
+              📊 &nbsp;Descargar Reporte Excel Ordenado (.xls)
+            </button>
+          </div>
+
+          <details class="collapsible-card" open>
+            <summary>
+              <div class="summary-title">📊 Vista Previa del Reporte Institucional (${filteredTickets.length} registros)</div>
+              <div class="summary-right">
+                <span class="badge b-RESUELTO">Formato Institucional UNDC</span>
+                <span class="chevron-icon">▼</span>
+              </div>
+            </summary>
+            <div class="collapsible-body">
+              <div class="table-wrap">
+                <table class="table">
+                  <thead><tr><th>Código</th><th>Solicitante y Ubicación</th><th>Solicitud y Solución</th><th>Categoría</th><th>Prioridad</th><th>Estado</th><th>Responsable</th><th>Acción</th></tr></thead>
+                  <tbody>${rows}</tbody>
+                </table>
               </div>
             </div>
-            <table class="table">
-              <thead><tr><th>Código</th><th>Solicitud</th><th>Categoría</th><th>Prioridad</th><th>Estado</th><th>Responsable</th><th>Fecha</th></tr></thead>
-              <tbody>${rows}</tbody>
-            </table>
-          </div>
+          </details>
         `;
         return;
       }
@@ -1437,37 +1629,45 @@
           : '<tr><td colspan="4" style="text-align:center; color:#6B7280; padding:24px;">No hay registros de entrada actualmente.</td></tr>';
 
         container.innerHTML = `
-          <div class="card">
-            <div class="card-head" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-              <div>
-                <h3 style="margin-bottom:4px;">Registro de Entrada al Sistema</h3>
-                <p style="color:#6B7280; font-size:13px; margin:0;">Historial y registro cronológico de entradas y accesos a la plataforma TIDESK UNDC.</p>
-              </div>
-              <div style="display:flex; gap:10px; align-items:center;">
-                <button class="btn btn-green" onclick="exportAuditExcel()" title="Exportar registros a formato Excel / CSV">
-                  📥 &nbsp;Exportar a Excel (.csv)
-                </button>
-                <button class="btn btn-red" onclick="clearAuditLog()" title="Vaciar todos los registros de entrada">
-                  🗑️ &nbsp;Limpiar Registros
-                </button>
-              </div>
+          <div class="filter-toolbar">
+            <div>
+              <h3 style="color:#001C45; font-size:15px; font-weight:800;">Bitácora de Registro de Entrada al Sistema</h3>
+              <p style="color:#6B7280; font-size:12.5px; margin:0;">Historial cronológico de entradas y acciones en la plataforma TIDESK UNDC.</p>
             </div>
-            <div style="overflow-x:auto;">
-              <table class="table">
-                <thead>
-                  <tr>
-                    <th style="width:180px;">Fecha y Hora</th>
-                    <th>Quién Entra / Usuario</th>
-                    <th style="width:140px;">Rol</th>
-                    <th>Registro Afectado</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${auditRows}
-                </tbody>
-              </table>
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+              <button class="btn btn-green" onclick="exportAuditExcel()">
+                📊 &nbsp;Exportar a Excel (.xls)
+              </button>
+              <button class="btn btn-red" onclick="clearAuditLog()">
+                🗑️ &nbsp;Limpiar Registros
+              </button>
             </div>
           </div>
+
+          <details class="collapsible-card" open>
+            <summary>
+              <div class="summary-title">📋 Listado de Registros de Entrada (${auditLogs.length})</div>
+              <div class="summary-right">
+                <span class="badge b-BAJA">Desplegable</span>
+                <span class="chevron-icon">▼</span>
+              </div>
+            </summary>
+            <div class="collapsible-body">
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th style="width:180px;">Fecha y Hora</th>
+                      <th>Quién Entra / Usuario</th>
+                      <th style="width:140px;">Rol</th>
+                      <th>Registro Afectado</th>
+                    </tr>
+                  </thead>
+                  <tbody>${auditRows}</tbody>
+                </table>
+              </div>
+            </div>
+          </details>
         `;
         return;
       }
@@ -1482,7 +1682,7 @@
 
         container.innerHTML = `
           <div class="welcome-hero" style="padding:22px 26px; gap:18px; flex-wrap:wrap;">
-            <div style="display:flex; align-items:center; gap:18px;">
+            <div style="display:flex; align-items:center; gap:18px; flex-wrap:wrap;">
               ${largeAvatar}
               <div>
                 <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px;">
@@ -1492,7 +1692,7 @@
                 <p style="margin:0; font-size:13.5px; color:#A8C7FA; font-weight:600;">${u.email} &nbsp;·&nbsp; <span style="color:#FFD21E;">${u.roleLabel}</span></p>
               </div>
             </div>
-            <div style="display:flex; gap:10px;">
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
               ${u.role === 'solicitante' ? `<button class="btn btn-yellow" onclick="setTab('sol-nuevo')">+ Nueva Solicitud</button>` : ''}
               <button class="btn btn-outline" onclick="setTab('${listTab}')" style="background:rgba(255,255,255,0.12); color:#fff; border-color:rgba(255,255,255,0.3);">${u.role === 'solicitante' ? 'Mis Solicitudes' : 'Ver Solicitudes'}</button>
             </div>
@@ -1535,30 +1735,9 @@
     }
 
     const LOCATION_OPTIONS = {
-      Aula: [
-        'Aula 1',
-        'Aula 2',
-        'Aula 3',
-        'Aula 4',
-        'Aula 5'
-      ],
-      Laboratorio: [
-        'Laboratorio 1',
-        'Laboratorio 2',
-        'Laboratorio 3',
-        'Laboratorio 4',
-        'Laboratorio 5',
-        'Laboratorio 6',
-        'Laboratorio 7',
-        'Laboratorio 8'
-      ],
-      Oficina: [
-        'Departamento',
-        'Escuela',
-        'Investigación',
-        'Facultad',
-        'Posgrado'
-      ]
+      Aula: ['Aula 1', 'Aula 2', 'Aula 3', 'Aula 4', 'Aula 5'],
+      Laboratorio: ['Laboratorio 1', 'Laboratorio 2', 'Laboratorio 3', 'Laboratorio 4', 'Laboratorio 5', 'Laboratorio 6', 'Laboratorio 7', 'Laboratorio 8'],
+      Oficina: ['Departamento', 'Escuela', 'Investigación', 'Facultad', 'Posgrado']
     };
 
     function updateLocationDetailOptions() {
@@ -1588,13 +1767,9 @@
       const locDetail = document.getElementById('nt-loc-detail').value;
       const locRef = document.getElementById('nt-loc-ref').value.trim();
 
-      // Construcción unificada y estandarizada de ubicación
       let location = locType === 'Oficina' ? `Oficina: ${locDetail}` : locDetail;
-      if (locRef) {
-        location += ` (${locRef})`;
-      }
+      if (locRef) location += ` (${locRef})`;
 
-      // La prioridad queda pendiente hasta que Soporte Técnico / Justino la categorice
       const res = await fetch('/api/tickets', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1622,9 +1797,7 @@
       });
       const data = await res.json();
       toast(data.message);
-      if (res.ok) {
-        await loadState();
-      }
+      if (res.ok) await loadState();
       return false;
     }
 
@@ -1638,9 +1811,7 @@
       });
       const data = await res.json();
       toast(data.message);
-      if (res.ok) {
-        await loadState();
-      }
+      if (res.ok) await loadState();
       return false;
     }
 
@@ -1715,21 +1886,6 @@
       return false;
     }
 
-    async function submitCloseTicket(e, ticketId) {
-      e.preventDefault();
-      const solutionSummary = document.getElementById('sol-sum').value;
-      const solutionDetails = document.getElementById('sol-det').value;
-      const res = await fetch('/api/tickets/solution-close', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ticketId, solutionSummary, solutionDetails })
-      });
-      const data = await res.json();
-      toast(data.message);
-      await loadState();
-      return false;
-    }
-
     async function createOrAssignUser(e) {
       e.preventDefault();
       const email = document.getElementById('new-user-email').value.trim();
@@ -1797,38 +1953,157 @@
       }
     }
 
+    // ==========================================
+    // EXPORTACIÓN A EXCEL CON FORMATO PROFESIONAL (.XLS)
+    // ==========================================
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function exportExcelReport() {
+      const tickets = STATE.tickets || [];
+      if (tickets.length === 0) {
+        toast('No hay solicitudes registradas para exportar.');
+        return;
+      }
+
+      const nowStr = new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' });
+      const resueltos = tickets.filter(t => t.statusCode === 'CERRADO').length;
+      const activos = tickets.filter(t => t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO').length;
+
+      const rowsHtml = tickets.map((t, idx) => {
+        const isRes = t.statusCode === 'CERRADO';
+        const isInv = t.statusCode === 'INVALIDADO';
+        const bgRow = isRes ? '#F0FDF4' : (isInv ? '#FEF2F2' : (idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC'));
+        const statusColor = isRes ? '#15803D' : (isInv ? '#B91C1C' : '#1D4ED8');
+
+        return `
+          <tr style="background-color:${bgRow};">
+            <td style="border:1px solid #CBD5E1; padding:8px; text-align:center; font-weight:bold;">${idx + 1}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold; color:#06285C;">${escapeHtml(t.code)}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.createdAt)}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold;">${escapeHtml(t.requesterName)}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.requesterEmail)}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.location)}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold;">${escapeHtml(t.title)}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.description)}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.category)}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.subcategory)}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px; text-align:center; font-weight:bold;">${escapeHtml(t.priorityName)}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold; color:${statusColor};">${escapeHtml(t.statusName)}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.assignedJpName)}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px; color:#166534;">${escapeHtml(t.solutionSummary || 'En proceso / Sin solución registrada aún')}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const excelTemplate = `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+        <head>
+          <meta charset="UTF-8">
+          <!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Reporte TIDESK UNDC</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
+        </head>
+        <body style="font-family: Calibri, Arial, sans-serif; font-size: 11pt;">
+          <table style="border-collapse: collapse; width: 100%;">
+            <tr>
+              <td colspan="14" style="background-color:#06285C; color:#FFFFFF; font-size:16pt; font-weight:bold; padding:14px; text-align:center;">
+                UNIVERSIDAD NACIONAL DE CAÑETE (UNDC) — REPORTE GENERAL DE MESA DE AYUDA TIDESK
+              </td>
+            </tr>
+            <tr>
+              <td colspan="14" style="background-color:#001C45; color:#FFD21E; font-size:10.5pt; font-weight:bold; padding:8px; text-align:center;">
+                Generado el: ${escapeHtml(nowStr)} (America/Lima) &nbsp;|&nbsp; Total Solicitudes: ${tickets.length} &nbsp;|&nbsp; Resueltas: ${resueltos} &nbsp;|&nbsp; En Atención: ${activos}
+              </td>
+            </tr>
+            <tr><td colspan="14" style="height:10px;"></td></tr>
+            <tr style="background-color:#1769E0; color:#FFFFFF; font-weight:bold; text-align:center;">
+              <th style="border:1px solid #06285C; padding:10px;">N°</th>
+              <th style="border:1px solid #06285C; padding:10px;">CÓDIGO TICKET</th>
+              <th style="border:1px solid #06285C; padding:10px;">FECHA REGISTRO</th>
+              <th style="border:1px solid #06285C; padding:10px;">SOLICITANTE</th>
+              <th style="border:1px solid #06285C; padding:10px;">CORREO INSTITUCIONAL</th>
+              <th style="border:1px solid #06285C; padding:10px;">UBICACIÓN / AMBIENTE</th>
+              <th style="border:1px solid #06285C; padding:10px;">TÍTULO DE SOLICITUD</th>
+              <th style="border:1px solid #06285C; padding:10px;">DESCRIPCIÓN DETALLADA</th>
+              <th style="border:1px solid #06285C; padding:10px;">CATEGORÍA</th>
+              <th style="border:1px solid #06285C; padding:10px;">SUBCATEGORÍA</th>
+              <th style="border:1px solid #06285C; padding:10px;">PRIORIDAD</th>
+              <th style="border:1px solid #06285C; padding:10px;">ESTADO ACTUAL</th>
+              <th style="border:1px solid #06285C; padding:10px;">RESPONSABLE ASIGNADO</th>
+              <th style="border:1px solid #06285C; padding:10px;">SOLUCIÓN TÉCNICA / OBSERVACIÓN</th>
+            </tr>
+            ${rowsHtml}
+          </table>
+        </body>
+        </html>
+      `;
+
+      const blob = new Blob(['\uFEFF' + excelTemplate], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Reporte_Ejecutivo_TIDESK_UNDC_${new Date().toISOString().slice(0, 10)}.xls`;
+      a.click();
+      toast('Reporte Excel descargado con formato institucional.');
+    }
+
     function exportAuditExcel() {
       const logs = STATE.auditLogs || [];
       if (logs.length === 0) {
         toast('No hay registros de entrada para exportar.');
         return;
       }
-      const header = ['Fecha y Hora', 'Quien Entra / Usuario', 'Rol', 'Registro'];
-      const rows = logs.map(a => [
-        '"' + (a.createdAt || '').replace(/"/g, '""') + '"',
-        '"' + (a.userName || '').replace(/"/g, '""') + '"',
-        '"' + (a.userRole || '').replace(/"/g, '""') + '"',
-        '"' + (a.affectedRecord || '').replace(/"/g, '""') + '"'
-      ].join(';'));
-      const csv = '\uFEFF' + header.join(';') + '\n' + rows.join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `Registro_Entrada_TIDESK_UNDC_${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
-    }
 
-    function exportCsv() {
-      const header = ['Codigo', 'Solicitante', 'Titulo', 'Categoria', 'Prioridad', 'Estado', 'Responsable', 'Fecha'];
-      const rows = STATE.tickets.map(t => [t.code, t.requesterName, '"' + t.title.replace(/"/g, '""') + '"', t.category, t.priorityName, t.statusName, t.assignedJpName, t.createdAt].join(','));
-      const csv = '\uFEFF' + header.join(',') + '\n' + rows.join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const nowStr = new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' });
+      const rowsHtml = logs.map((a, idx) => `
+        <tr style="background-color:${idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC'};">
+          <td style="border:1px solid #CBD5E1; padding:8px; text-align:center;">${idx + 1}</td>
+          <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(a.createdAt)}</td>
+          <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold; color:#06285C;">${escapeHtml(a.userName)}</td>
+          <td style="border:1px solid #CBD5E1; padding:8px; text-align:center;">${escapeHtml(a.userRole)}</td>
+          <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(a.affectedRecord || '-')}</td>
+        </tr>
+      `).join('');
+
+      const excelTemplate = `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+        <head><meta charset="UTF-8"></head>
+        <body style="font-family: Calibri, Arial, sans-serif; font-size: 11pt;">
+          <table style="border-collapse: collapse; width: 100%;">
+            <tr>
+              <td colspan="5" style="background-color:#06285C; color:#FFFFFF; font-size:15pt; font-weight:bold; padding:12px; text-align:center;">
+                UNIVERSIDAD NACIONAL DE CAÑETE — BITÁCORA DE REGISTRO DE ENTRADA TIDESK
+              </td>
+            </tr>
+            <tr>
+              <td colspan="5" style="background-color:#001C45; color:#FFD21E; font-size:10pt; font-weight:bold; padding:6px; text-align:center;">
+                Exportado el: ${escapeHtml(nowStr)} (America/Lima) &nbsp;|&nbsp; Total Registros: ${logs.length}
+              </td>
+            </tr>
+            <tr style="background-color:#1769E0; color:#FFFFFF; font-weight:bold;">
+              <th style="border:1px solid #06285C; padding:9px;">N°</th>
+              <th style="border:1px solid #06285C; padding:9px;">FECHA Y HORA</th>
+              <th style="border:1px solid #06285C; padding:9px;">QUIÉN ENTRA / USUARIO</th>
+              <th style="border:1px solid #06285C; padding:9px;">ROL</th>
+              <th style="border:1px solid #06285C; padding:9px;">REGISTRO AFECTADO</th>
+            </tr>
+            ${rowsHtml}
+          </table>
+        </body>
+        </html>
+      `;
+
+      const blob = new Blob(['\uFEFF' + excelTemplate], { type: 'application/vnd.ms-excel;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'Reporte_TIDESK_UNDC.csv';
+      a.download = `Registro_Entrada_TIDESK_UNDC_${new Date().toISOString().slice(0, 10)}.xls`;
       a.click();
+      toast('Bitácora de entrada exportada a Excel.');
     }
 
     checkAuthUrlParams();
