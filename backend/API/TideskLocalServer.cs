@@ -40,6 +40,17 @@ namespace Tidesk.LocalServer
         }
         private static readonly Dictionary<string, OAuthStateItem> OAuthStates = new Dictionary<string, OAuthStateItem>();
 
+        // Definición oficial de los 6 roles institucionales de TIDESK UNDC
+        private static readonly HashSet<string> ValidRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "decano",
+            "admin_general",
+            "soporte",
+            "admin_redes",
+            "jefe_practicas",
+            "solicitante"
+        };
+
         public static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
@@ -51,6 +62,7 @@ namespace Tidesk.LocalServer
             {
                 if (args[i] == "--port" && i + 1 < args.Length) int.TryParse(args[i + 1], out port);
                 if (args[i] == "--pgpass" && i + 1 < args.Length) _pgPassword = args[i + 1];
+                if (args[i] == "--dbfile" && i + 1 < args.Length) _dbFile = args[i + 1];
             }
 
             if (string.IsNullOrEmpty(_pgPassword))
@@ -79,6 +91,7 @@ namespace Tidesk.LocalServer
             Console.WriteLine(" Estado BD:     " + _pgStatusMessage);
             Console.WriteLine(" Google OAuth:  " + googleStatus);
             Console.WriteLine(" Dominio OIDC:  @" + _googleAllowedDomain);
+            Console.WriteLine(" Roles RBAC:    6 roles institucionales activos (Decano, Director, Soporte, Redes, JP, Solicitante)");
             Console.WriteLine(" Zona horaria:  America/Lima (Formato DD/MM/AAAA)");
             Console.WriteLine("================================================================================");
 
@@ -94,6 +107,213 @@ namespace Tidesk.LocalServer
                     Console.Error.WriteLine("[ERROR ACCEPT] " + ex.Message);
                 }
             }
+        }
+
+#if TIDESK_TEST_HARNESS
+        private static TcpListener _testListener;
+        public static void InitializeForTest(string rootDir, string dbFile, int port)
+        {
+            _rootDir = rootDir;
+            _dbFile = dbFile;
+            _googleAllowedDomain = "undc.edu.pe";
+            _googleClientId = "test-client-id.apps.googleusercontent.com";
+            Sessions.Clear();
+            LoadDatabase();
+            _testListener = new TcpListener(IPAddress.Loopback, port);
+            _testListener.Start();
+            var t = new Thread(delegate()
+            {
+                while (true)
+                {
+                    try
+                    {
+                        TcpClient c = _testListener.AcceptTcpClient();
+                        ThreadPool.QueueUserWorkItem(delegate { HandleClient(c); });
+                    }
+                    catch { break; }
+                }
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        public static void StopForTest()
+        {
+            try { if (_testListener != null) _testListener.Stop(); } catch { }
+        }
+
+        public static void ReloadDatabaseForTest()
+        {
+            Sessions.Clear();
+            LoadDatabase();
+        }
+
+        public static string CreateSessionForTest(string email)
+        {
+            lock (DbLock)
+            {
+                var users = ToDictList(_db["users"]);
+                var user = users.FirstOrDefault(u => Convert.ToString(u["email"]).Equals(email, StringComparison.OrdinalIgnoreCase));
+                if (user == null) return "";
+                string sid = Guid.NewGuid().ToString("N");
+                Sessions[sid] = Convert.ToString(user["id"]);
+                return sid;
+            }
+        }
+
+        public static Dictionary<string, object> TestGoogleLoginDirect(string googleSub, string email, string fullName, out int errCode, out string errMsg)
+        {
+            string auditAct;
+            return ProcessGoogleAuthenticatedUser(googleSub, email, fullName, "", out auditAct, out errMsg, out errCode);
+        }
+#endif
+
+        private static string GetRoleLabel(string role)
+        {
+            if (role == "decano") return "Decano";
+            if (role == "admin_general") return "Director de Escuela – Administrador General";
+            if (role == "soporte") return "Responsable de Soporte Tecnológico";
+            if (role == "admin_redes") return "Administrador de Redes";
+            if (role == "jefe_practicas") return "Jefe de Prácticas (JP)";
+            return "Solicitante Universitario";
+        }
+
+        private static string[] GetRolePermissions(string role)
+        {
+            if (role == "decano")
+                return new[] { "dashboard.view", "tickets.view_all", "reports.view", "audit.view" };
+            if (role == "admin_general")
+                return new[] { "dashboard.view", "tickets.view_all", "tickets.create_own", "users.manage", "support.substitute", "reports.view", "reports.export", "audit.view", "audit.export" };
+            if (role == "soporte")
+                return new[] { "dashboard.view", "tickets.view_all", "tickets.create_own", "tickets.classify", "tickets.prioritize", "tickets.assign", "tickets.reassign", "tickets.progress", "tickets.resolve", "team.view", "reports.view", "reports.export" };
+            if (role == "admin_redes")
+                return new[] { "tickets.view_assigned", "tickets.create_own", "tickets.progress", "tickets.resolve" };
+            if (role == "jefe_practicas")
+                return new[] { "tickets.view_assigned", "tickets.create_own", "tickets.progress", "tickets.resolve" };
+            return new[] { "tickets.create_own", "tickets.view_own", "tickets.invalidate_own" };
+        }
+
+        private static string GetRoleDepartment(string role)
+        {
+            if (role == "decano") return "Decanato de Facultad — UNDC";
+            if (role == "admin_general") return "Dirección de Escuela — Administración General";
+            if (role == "soporte") return "Responsable de Soporte Tecnológico";
+            if (role == "admin_redes") return "Administración de Redes y Conectividad";
+            if (role == "jefe_practicas") return "Soporte Técnico — Jefatura de Prácticas";
+            return "Comunidad Universitaria UNDC";
+        }
+
+        private static List<Dictionary<string, object>> GetCanonicalRolesMetadata()
+        {
+            var list = new List<Dictionary<string, object>>();
+            list.Add(new Dictionary<string, object> { { "code", "decano" }, { "name", "Decano" }, { "level", "supervision" }, { "readOnly", true }, { "description", "Supervisor institucional de consulta y solo lectura" } });
+            list.Add(new Dictionary<string, object> { { "code", "admin_general" }, { "name", "Director de Escuela – Administrador General" }, { "level", "administracion" }, { "readOnly", false }, { "description", "Máxima autoridad administrativa y continuidad operativa" } });
+            list.Add(new Dictionary<string, object> { { "code", "soporte" }, { "name", "Responsable de Soporte Tecnológico" }, { "level", "operacion" }, { "readOnly", false }, { "description", "Gestión operativa, clasificación, priorización, asignación y atención de incidencias" } });
+            list.Add(new Dictionary<string, object> { { "code", "admin_redes" }, { "name", "Administrador de Redes" }, { "level", "tecnico" }, { "readOnly", false }, { "description", "Atención especializada de incidencias de redes y conectividad" } });
+            list.Add(new Dictionary<string, object> { { "code", "jefe_practicas" }, { "name", "Jefe de Prácticas (JP)" }, { "level", "tecnico" }, { "readOnly", false }, { "description", "Atención y cierre de incidencias asignadas por Soporte" } });
+            list.Add(new Dictionary<string, object> { { "code", "solicitante" }, { "name", "Solicitante Universitario" }, { "level", "usuario" }, { "readOnly", false }, { "description", "Registro y seguimiento de solicitudes propias" } });
+            return list;
+        }
+
+        private static Dictionary<string, object> SanitizeUser(Dictionary<string, object> u)
+        {
+            if (u == null) return null;
+            var clean = new Dictionary<string, object>();
+            foreach (var kv in u)
+            {
+                if (kv.Key == "passwordHash") continue;
+                clean[kv.Key] = kv.Value;
+            }
+            string role = GetStr(clean, "role");
+            clean["roleLabel"] = GetRoleLabel(role);
+            clean["permissions"] = GetRolePermissions(role);
+            return clean;
+        }
+
+        private static void InvalidateUserSessions(string userId)
+        {
+            if (string.IsNullOrEmpty(userId)) return;
+            var keysToRemove = new List<string>();
+            foreach (var kv in Sessions)
+            {
+                if (kv.Value == userId) keysToRemove.Add(kv.Key);
+            }
+            foreach (string k in keysToRemove) Sessions.Remove(k);
+        }
+
+        private static int CountActiveDirectors()
+        {
+            var users = ToDictList(_db["users"]);
+            return users.Count(u => Convert.ToString(u["role"]) == "admin_general" && Convert.ToBoolean(u["isActive"]));
+        }
+
+        private static int ReleaseOrTransferOpenTickets(string fromUserId, string fromUserName, string toUserId, string toUserName, string toUserRole, string actorName, string actorRoleLabel, string reason)
+        {
+            int affected = 0;
+            string now = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
+            var tickets = ToDictList(_db["tickets"]);
+            foreach (var tk in tickets)
+            {
+                string st = Convert.ToString(tk["statusCode"]);
+                if (st == "CERRADO" || st == "INVALIDADO") continue;
+                if (Convert.ToString(tk["assignedJpId"]) != fromUserId) continue;
+
+                affected++;
+                if (!string.IsNullOrEmpty(toUserId))
+                {
+                    tk["assignedJpId"] = toUserId;
+                    tk["assignedJpName"] = toUserRole == "soporte" ? toUserName + " (Soporte Tecnológico)" : toUserName;
+                    tk["assignedRole"] = toUserRole;
+                    tk["statusCode"] = "EN_ATENCION";
+                    tk["statusName"] = "En atención por Soporte";
+                    tk["publicStatus"] = "En atención";
+                    tk["updatedAt"] = now;
+
+                    AddTicketHistory(tk, actorName, actorRoleLabel, "TRANSFERENCIA_CONTINUIDAD",
+                        "Transferido automáticamente de " + fromUserName + " a " + toUserName + ". Motivo: " + reason);
+                    RecordAssignmentHistory(Convert.ToString(tk["code"]), fromUserId, fromUserName, toUserId, toUserName, toUserRole, actorName, reason);
+                }
+                else
+                {
+                    tk["assignedJpId"] = "";
+                    tk["assignedJpName"] = "Sin asignar (Disponible para reasignación)";
+                    tk["assignedRole"] = "";
+                    if (st == "ASIGNADO" || st == "DERIVADO_REDES" || st == "EN_ATENCION")
+                    {
+                        tk["statusCode"] = "PENDIENTE";
+                        tk["statusName"] = "Pendiente de reasignación";
+                        tk["publicStatus"] = "En atención";
+                    }
+                    tk["updatedAt"] = now;
+
+                    AddTicketHistory(tk, actorName, actorRoleLabel, "LIBERACION_CONTINUIDAD",
+                        "Liberado de " + fromUserName + " y devuelto a bandeja de Soporte para reasignación. Motivo: " + reason);
+                    RecordAssignmentHistory(Convert.ToString(tk["code"]), fromUserId, fromUserName, "", "Bandeja de Soporte", "", actorName, reason);
+                }
+            }
+            return affected;
+        }
+
+        private static void RecordAssignmentHistory(string ticketCode, string prevId, string prevName, string newId, string newName, string newRole, string assignedBy, string reason)
+        {
+            if (!_db.ContainsKey("assignmentHistory") || _db["assignmentHistory"] == null)
+            {
+                _db["assignmentHistory"] = new List<Dictionary<string, object>>();
+            }
+            var list = ToDictList(_db["assignmentHistory"]);
+            var entry = new Dictionary<string, object>();
+            entry["id"] = list.Count + 1;
+            entry["date"] = DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss");
+            entry["ticketCode"] = ticketCode;
+            entry["previousAssigneeId"] = prevId ?? "";
+            entry["previousAssigneeName"] = prevName ?? "";
+            entry["newAssigneeId"] = newId ?? "";
+            entry["newAssigneeName"] = newName ?? "";
+            entry["newAssigneeRole"] = newRole ?? "";
+            entry["assignedBy"] = assignedBy ?? "";
+            entry["reason"] = reason ?? "";
+            list.Insert(0, entry);
+            _db["assignmentHistory"] = list;
         }
 
         private static void LoadEnvironmentVariables()
@@ -140,12 +360,20 @@ namespace Tidesk.LocalServer
                 if (File.Exists(_dbFile))
                 {
                     string raw = File.ReadAllText(_dbFile, Encoding.UTF8);
+                    if (raw.Length > 0 && raw[0] == '\uFEFF') raw = raw.Substring(1);
                     _db = Json.Deserialize<Dictionary<string, object>>(raw);
                 }
                 else
                 {
                     _db = new Dictionary<string, object>();
                 }
+                if (!_db.ContainsKey("roles")) _db["roles"] = GetCanonicalRolesMetadata();
+                if (!_db.ContainsKey("users")) _db["users"] = new List<Dictionary<string, object>>();
+                if (!_db.ContainsKey("tickets")) _db["tickets"] = new List<Dictionary<string, object>>();
+                if (!_db.ContainsKey("auditLogs")) _db["auditLogs"] = new List<Dictionary<string, object>>();
+                if (!_db.ContainsKey("assignmentHistory")) _db["assignmentHistory"] = new List<Dictionary<string, object>>();
+                if (!_db.ContainsKey("catalogs")) _db["catalogs"] = new Dictionary<string, object>();
+                if (!_db.ContainsKey("sequence")) _db["sequence"] = 0;
             }
         }
 
@@ -154,7 +382,10 @@ namespace Tidesk.LocalServer
             lock (DbLock)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(_dbFile));
-                File.WriteAllText(_dbFile, Json.Serialize(_db), Encoding.UTF8);
+                string tmpFile = _dbFile + ".tmp";
+                File.WriteAllText(tmpFile, Json.Serialize(_db), Encoding.UTF8);
+                if (File.Exists(_dbFile)) File.Delete(_dbFile);
+                File.Move(tmpFile, _dbFile);
             }
         }
 
@@ -195,8 +426,10 @@ namespace Tidesk.LocalServer
 
                 string schemaSql = Path.Combine(_rootDir, "database", "01_schema_postgresql18.sql");
                 string seedSql = Path.Combine(_rootDir, "database", "02_seed_institutional_undc.sql");
+                string migSql = Path.Combine(_rootDir, "database", "03_migration_6_roles_rbac.sql");
                 if (File.Exists(schemaSql)) RunPsqlCommand(psqlPath, pgUser, pgPass, _pgDbName, "-f \"" + schemaSql + "\"");
                 if (File.Exists(seedSql)) RunPsqlCommand(psqlPath, pgUser, pgPass, _pgDbName, "-f \"" + seedSql + "\"");
+                if (File.Exists(migSql)) RunPsqlCommand(psqlPath, pgUser, pgPass, _pgDbName, "-f \"" + migSql + "\"");
 
                 _pgUser = pgUser;
                 _pgPassword = pgPass;
@@ -295,10 +528,110 @@ namespace Tidesk.LocalServer
             }
         }
 
+        private static bool ValidateGoogleTokenClaims(Dictionary<string, object> info, out string errorMsg)
+        {
+            errorMsg = "";
+            string iss = GetStr(info, "iss").Trim();
+            string aud = GetStr(info, "aud").Trim();
+            string expStr = GetStr(info, "exp").Trim();
+            string email = GetStr(info, "email").ToLowerInvariant().Trim();
+            string emailVerified = GetStr(info, "email_verified").Trim();
+            string hd = GetStr(info, "hd").ToLowerInvariant().Trim();
+
+            if (!string.IsNullOrEmpty(iss) && iss != "https://accounts.google.com" && iss != "accounts.google.com")
+            {
+                errorMsg = "Emisor de token Google no autorizado.";
+                return false;
+            }
+            if (!string.IsNullOrEmpty(_googleClientId) && !string.IsNullOrEmpty(aud) && aud != _googleClientId)
+            {
+                errorMsg = "Audiencia de token Google inválida.";
+                return false;
+            }
+            long expUnix;
+            if (!string.IsNullOrEmpty(expStr) && long.TryParse(expStr, out expUnix))
+            {
+                long nowUnix = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+                if (expUnix < nowUnix)
+                {
+                    errorMsg = "El token de autenticación Google ha expirado.";
+                    return false;
+                }
+            }
+            if (string.IsNullOrEmpty(email) ||
+                !email.EndsWith("@" + _googleAllowedDomain, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrEmpty(hd) && !hd.Equals(_googleAllowedDomain, StringComparison.OrdinalIgnoreCase)) ||
+                (emailVerified != "true" && emailVerified != "True" && emailVerified != "1"))
+            {
+                errorMsg = "Acceso restringido. Debe iniciar sesión utilizando su correo institucional verificado de la Universidad Nacional de Cañete (@" + _googleAllowedDomain + ").";
+                return false;
+            }
+            return true;
+        }
+
+        private static List<Dictionary<string, object>> FilterTicketsForReport(List<Dictionary<string, object>> source, Dictionary<string, object> filters)
+        {
+            string status = GetStr(filters, "status").ToUpperInvariant();
+            string locType = GetStr(filters, "locationType");
+            string locSpec = GetStr(filters, "locationSpecific");
+            string category = GetStr(filters, "category");
+            string assignedId = GetStr(filters, "assignedJpId");
+            string query = GetStr(filters, "searchQuery").ToLowerInvariant().Trim();
+
+            return source.Where(t =>
+            {
+                string st = Convert.ToString(t["statusCode"]);
+                if (status == "RESUELTOS" && st != "CERRADO") return false;
+                if (status == "ACTIVOS" && (st == "CERRADO" || st == "INVALIDADO")) return false;
+                if (status == "INVALIDADOS" && st != "INVALIDADO") return false;
+                if (status == "PENDIENTE" && st != "PENDIENTE") return false;
+                if (status == "DERIVADO_JP" && st != "ASIGNADO") return false;
+                if (status == "DERIVADO_REDES" && st != "DERIVADO_REDES") return false;
+
+                string loc = Convert.ToString(t["location"]).ToLowerInvariant();
+                if (!string.IsNullOrEmpty(locType) && locType != "TODOS")
+                {
+                    if (locType == "Laboratorio" && !loc.Contains("laboratorio") && !loc.Contains("lab")) return false;
+                    if (locType == "Aula" && !loc.Contains("aula") && !loc.Contains("salón") && !loc.Contains("salon")) return false;
+                    if (locType == "Oficina" && !loc.Contains("oficina") && !loc.Contains("posgrado") && !loc.Contains("departamento") && !loc.Contains("facultad") && !loc.Contains("escuela") && !loc.Contains("investigación")) return false;
+                }
+
+                if (!string.IsNullOrEmpty(locSpec) && locSpec != "TODOS")
+                {
+                    if (!loc.Contains(locSpec.ToLowerInvariant())) return false;
+                }
+
+                if (!string.IsNullOrEmpty(category) && category != "TODOS")
+                {
+                    if (Convert.ToString(t["category"]) != category) return false;
+                }
+
+                if (!string.IsNullOrEmpty(assignedId) && assignedId != "TODOS")
+                {
+                    if (Convert.ToString(t["assignedJpId"]) != assignedId) return false;
+                }
+
+                if (!string.IsNullOrEmpty(query))
+                {
+                    bool match =
+                        Convert.ToString(t["code"]).ToLowerInvariant().Contains(query) ||
+                        Convert.ToString(t["title"]).ToLowerInvariant().Contains(query) ||
+                        Convert.ToString(t["requesterName"]).ToLowerInvariant().Contains(query) ||
+                        loc.Contains(query) ||
+                        Convert.ToString(t["category"]).ToLowerInvariant().Contains(query) ||
+                        Convert.ToString(t["subcategory"]).ToLowerInvariant().Contains(query) ||
+                        Convert.ToString(t["assignedJpName"]).ToLowerInvariant().Contains(query);
+                    if (!match) return false;
+                }
+                return true;
+            }).ToList();
+        }
+
         private static void RouteRequest(NetworkStream stream, string method, string path, string queryString, string body, string sessionId, string cookieHeader)
         {
             try
             {
+                // 1. Archivos estáticos SPA
                 if ((method == "GET" || method == "HEAD") && (path == "/" || path == "/index.html" || path == "/login" || path == "/soporte" || path == "/solicitante"))
                 {
                     string spaFile = Path.Combine(_rootDir, "frontend", "dist", "live_app.html");
@@ -308,83 +641,7 @@ namespace Tidesk.LocalServer
                     return;
                 }
 
-                if (path == "/api/state" && method == "GET")
-                {
-                    lock (DbLock)
-                    {
-                        var user = GetSessionUser(sessionId);
-                        var allTickets = ToDictList(_db["tickets"]);
-                        var visibleTickets = allTickets;
-
-                        if (user != null)
-                        {
-                            string role = Convert.ToString(user["role"]);
-                            string uid = Convert.ToString(user["id"]);
-                            if (role == "solicitante")
-                                visibleTickets = allTickets.Where(t => Convert.ToString(t["requesterId"]) == uid).ToList();
-                            else if (role == "jefe_practicas")
-                                visibleTickets = allTickets.Where(t => Convert.ToString(t["assignedJpId"]) == uid).ToList();
-                        }
-
-                        var payload = new Dictionary<string, object>();
-                        payload["user"] = user;
-                        payload["dbConnected"] = _pgConnected;
-                        payload["dbStatus"] = _pgStatusMessage;
-                        payload["tickets"] = visibleTickets;
-                        payload["catalogs"] = _db["catalogs"];
-                        payload["users"] = (user != null && Convert.ToString(user["role"]) == "admin_general") ? _db["users"] : new object[0];
-                        payload["auditLogs"] = (user != null && Convert.ToString(user["role"]) == "admin_general") ? _db["auditLogs"] : new object[0];
-
-                        WriteJson(stream, 200, payload, null);
-                        return;
-                    }
-                }
-
-                if (path == "/api/auth/login" && method == "POST")
-                {
-                    var input = DeserializeBody(body);
-                    string email = GetStr(input, "email").ToLowerInvariant().Trim();
-                    string password = GetStr(input, "password");
-
-                    lock (DbLock)
-                    {
-                        var users = ToDictList(_db["users"]);
-                        var user = users.FirstOrDefault(u => Convert.ToString(u["email"]).ToLowerInvariant() == email);
-                        if (user == null)
-                        {
-                            WriteJson(stream, 401, new { message = "Credenciales inválidas. Verifique su correo institucional y contraseña." }, null);
-                            return;
-                        }
-                        if (!Convert.ToBoolean(user["isActive"]))
-                        {
-                            WriteJson(stream, 403, new { message = "Su cuenta institucional se encuentra deshabilitada por Administración." }, null);
-                            return;
-                        }
-                        int failed = Convert.ToInt32(user["failedAttempts"]);
-                        if (failed >= 5)
-                        {
-                            WriteJson(stream, 429, new { message = "Cuenta bloqueada temporalmente por múltiples intentos fallidos (Protección Fuerza Bruta)." }, null);
-                            return;
-                        }
-                        if (Convert.ToString(user["passwordHash"]) != Sha256(password))
-                        {
-                            user["failedAttempts"] = failed + 1;
-                            SaveDatabase();
-                            WriteJson(stream, 401, new { message = "Credenciales inválidas. Verifique su correo institucional y contraseña." }, null);
-                            return;
-                        }
-
-                        user["failedAttempts"] = 0;
-                        string newSid = Guid.NewGuid().ToString("N");
-                        Sessions[newSid] = Convert.ToString(user["id"]);
-                        AppendAudit(Convert.ToString(user["fullName"]), Convert.ToString(user["role"]), "INICIO_SESION", email, "Autenticación exitosa en TIDESK");
-                        SaveDatabase();
-
-                        WriteJson(stream, 200, new { message = "Bienvenido a TIDESK", user = user }, "TIDESK_SESSION=" + newSid + "; Path=/; HttpOnly; SameSite=Lax");
-                        return;
-                    }
-                }
-
+                // 2. Autenticación y cierre de sesión (Google Workspace OAuth 2.0 / OIDC únicamente)
                 if (path == "/api/auth/logout" && method == "POST")
                 {
                     lock (DbLock)
@@ -392,7 +649,7 @@ namespace Tidesk.LocalServer
                         var user = GetSessionUser(sessionId);
                         if (user != null)
                         {
-                            AppendAudit(Convert.ToString(user["fullName"]), Convert.ToString(user["role"]), "CIERRE_SESION", Convert.ToString(user["email"]), "Cierre de sesión seguro");
+                            AppendAudit(Convert.ToString(user["fullName"]), Convert.ToString(user["role"]), "CIERRE_SESION", Convert.ToString(user["email"]), "Cierre de sesión seguro", "", "");
                             SaveDatabase();
                         }
                         if (!string.IsNullOrEmpty(sessionId)) Sessions.Remove(sessionId);
@@ -401,63 +658,13 @@ namespace Tidesk.LocalServer
                     return;
                 }
 
-                if (path == "/api/auth/register" && method == "POST")
+                // Endpoints obsoletos de contraseña local / mock explícitamente bloqueados
+                if (path == "/api/auth/login" || path == "/api/auth/register" || path == "/api/auth/google")
                 {
-                    var input = DeserializeBody(body);
-                    string fullName = GetStr(input, "fullName").Trim();
-                    string email = GetStr(input, "email").ToLowerInvariant().Trim();
-                    string dept = GetStr(input, "department").Trim();
-                    string password = GetStr(input, "password");
-
-                    if (!email.EndsWith("@undc.edu.pe", StringComparison.OrdinalIgnoreCase))
-                    {
-                        WriteJson(stream, 400, new { message = "El correo debe pertenecer obligatoriamente al dominio institucional @undc.edu.pe." }, null);
-                        return;
-                    }
-                    if (password.Length < 8)
-                    {
-                        WriteJson(stream, 400, new { message = "La contraseña debe tener al menos 8 caracteres." }, null);
-                        return;
-                    }
-
-                    lock (DbLock)
-                    {
-                        var users = ToDictList(_db["users"]);
-                        if (users.Any(u => Convert.ToString(u["email"]).ToLowerInvariant() == email))
-                        {
-                            WriteJson(stream, 409, new { message = "Ya existe una cuenta registrada con ese correo institucional." }, null);
-                            return;
-                        }
-
-                        var newUser = new Dictionary<string, object>();
-                        newUser["id"] = "u-sol-" + Guid.NewGuid().ToString("N").Substring(0, 8);
-                        newUser["fullName"] = fullName;
-                        newUser["email"] = email;
-                        newUser["passwordHash"] = Sha256(password);
-                        newUser["role"] = "solicitante";
-                        newUser["roleLabel"] = "Solicitante Universitario";
-                        newUser["department"] = string.IsNullOrEmpty(dept) ? "Comunidad Universitaria UNDC" : dept;
-                        newUser["campus"] = "Local Académico San Luis";
-                        newUser["phone"] = "";
-                        newUser["emailConfirmed"] = true;
-                        newUser["isActive"] = true;
-                        newUser["failedAttempts"] = 0;
-                        newUser["permissions"] = new string[0];
-                        newUser["createdAt"] = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
-
-                        users.Add(newUser);
-                        _db["users"] = users;
-                        AppendAudit(fullName, "solicitante", "REGISTRO_SOLICITANTE", email, "Cuenta registrada con correo institucional verificado");
-                        SaveDatabase();
-
-                        WriteJson(stream, 200, new { message = "Cuenta institucional registrada y verificada. Ya puede iniciar sesión." }, null);
-                        return;
-                    }
+                    WriteJson(stream, 403, new { message = "Autenticación local deshabilitada. Utilice exclusivamente Google Workspace institucional (@undc.edu.pe)." }, null);
+                    return;
                 }
 
-                // ----------------------------------------------------------------------
-                // AUTENTICACIÓN FEDERADA CON GOOGLE (OAuth 2.0 & OpenID Connect OIDC)
-                // ----------------------------------------------------------------------
                 if (path == "/api/auth/google/config" && method == "GET")
                 {
                     var cfg = new Dictionary<string, object>();
@@ -473,9 +680,10 @@ namespace Tidesk.LocalServer
                 {
                     if (string.IsNullOrEmpty(_googleClientId))
                     {
-                        WriteJson(stream, 400, new { 
-                            isConfigured = false, 
-                            message = "El servicio de autenticación federada con Google requiere configurar GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en el archivo .env del servidor conforme a la guía de Google Cloud de la UNDC." 
+                        WriteJson(stream, 400, new
+                        {
+                            isConfigured = false,
+                            message = "El servicio de autenticación federada con Google requiere configurar GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en el archivo .env del servidor."
                         }, null);
                         return;
                     }
@@ -541,7 +749,7 @@ namespace Tidesk.LocalServer
 
                     if (!string.IsNullOrEmpty(error))
                     {
-                        AppendAudit("Visitante Google", "anonimo", "LOGIN_GOOGLE_CANCELADO", error, "Autenticación cancelada o denegada en Google: " + error);
+                        AppendAudit("Visitante Google", "anonimo", "LOGIN_GOOGLE_CANCELADO", error, "Autenticación cancelada o denegada en Google", "", "");
                         SaveDatabase();
                         WriteRedirect(stream, "/?auth_error=cancelado", null);
                         return;
@@ -559,10 +767,7 @@ namespace Tidesk.LocalServer
                         if (OAuthStates.ContainsKey(state))
                         {
                             var item = OAuthStates[state];
-                            if ((DateTime.UtcNow - item.CreatedAt).TotalMinutes <= 15)
-                            {
-                                stateValid = true;
-                            }
+                            if ((DateTime.UtcNow - item.CreatedAt).TotalMinutes <= 15) stateValid = true;
                             OAuthStates.Remove(state);
                         }
                     }
@@ -570,7 +775,7 @@ namespace Tidesk.LocalServer
                     string cookieState = ExtractCookie(cookieHeader, "TIDESK_OAUTH_STATE");
                     if (!stateValid && state != cookieState)
                     {
-                        AppendAudit("Visitante Google", "anonimo", "LOGIN_GOOGLE_ERROR_CSRF", state, "Fallo de validación de parámetro state (posible CSRF)");
+                        AppendAudit("Visitante Google", "anonimo", "LOGIN_GOOGLE_ERROR_CSRF", "OAuthState", "Fallo de validación de parámetro state (protección CSRF)", "", "");
                         SaveDatabase();
                         WriteRedirect(stream, "/?auth_error=csrf_invalido", null);
                         return;
@@ -599,16 +804,13 @@ namespace Tidesk.LocalServer
 
                         string googleSub = GetStr(info, "sub");
                         string email = GetStr(info, "email").ToLowerInvariant().Trim();
-                        string emailVerified = GetStr(info, "email_verified");
-                        string hd = GetStr(info, "hd").ToLowerInvariant().Trim();
                         string name = GetStr(info, "name");
                         string picture = GetStr(info, "picture");
 
-                        if (!email.EndsWith("@" + _googleAllowedDomain, StringComparison.OrdinalIgnoreCase) ||
-                            (!string.IsNullOrEmpty(hd) && !hd.Equals(_googleAllowedDomain, StringComparison.OrdinalIgnoreCase)) ||
-                            (emailVerified != "true" && emailVerified != "True" && emailVerified != "1"))
+                        string claimErr;
+                        if (!ValidateGoogleTokenClaims(info, out claimErr))
                         {
-                            AppendAudit(name, "anonimo", "LOGIN_GOOGLE_RECHAZADO_DOMINIO", email, "Intento de acceso con cuenta no institucional (hd: " + hd + ")");
+                            AppendAudit(string.IsNullOrEmpty(name) ? "Visitante" : name, "anonimo", "LOGIN_GOOGLE_RECHAZADO_DOMINIO", email, claimErr, "", "");
                             SaveDatabase();
                             WriteRedirect(stream, "/?auth_error=domain_restricted&email=" + Uri.EscapeDataString(email), null);
                             return;
@@ -634,7 +836,7 @@ namespace Tidesk.LocalServer
                     }
                     catch (Exception ex)
                     {
-                        AppendAudit("Sistema", "sistema", "ERROR_OAUTH_GOOGLE", ex.Message, "Fallo al intercambiar o validar token con Google");
+                        AppendAudit("Sistema", "sistema", "ERROR_OAUTH_GOOGLE", "GoogleOAuth", "Fallo al intercambiar o validar token con Google: " + ex.Message, "", "");
                         SaveDatabase();
                         WriteRedirect(stream, "/?auth_error=conexion_google", null);
                         return;
@@ -659,20 +861,15 @@ namespace Tidesk.LocalServer
 
                         string googleSub = GetStr(info, "sub");
                         string email = GetStr(info, "email").ToLowerInvariant().Trim();
-                        string emailVerified = GetStr(info, "email_verified");
-                        string hd = GetStr(info, "hd").ToLowerInvariant().Trim();
                         string name = GetStr(info, "name");
                         string picture = GetStr(info, "picture");
 
-                        if (!email.EndsWith("@" + _googleAllowedDomain, StringComparison.OrdinalIgnoreCase) ||
-                            (!string.IsNullOrEmpty(hd) && !hd.Equals(_googleAllowedDomain, StringComparison.OrdinalIgnoreCase)) ||
-                            (emailVerified != "true" && emailVerified != "True" && emailVerified != "1"))
+                        string claimErr;
+                        if (!ValidateGoogleTokenClaims(info, out claimErr))
                         {
-                            AppendAudit(name, "anonimo", "LOGIN_GOOGLE_RECHAZADO_DOMINIO", email, "Intento de acceso con cuenta no institucional (hd: " + hd + ")");
+                            AppendAudit(string.IsNullOrEmpty(name) ? "Visitante" : name, "anonimo", "LOGIN_GOOGLE_RECHAZADO_DOMINIO", email, claimErr, "", "");
                             SaveDatabase();
-                            WriteJson(stream, 403, new { 
-                                message = "Acceso restringido. Debe iniciar sesión utilizando su correo institucional de la Universidad Nacional de Cañete (@undc.edu.pe)." 
-                            }, null);
+                            WriteJson(stream, 403, new { message = claimErr }, null);
                             return;
                         }
 
@@ -688,9 +885,10 @@ namespace Tidesk.LocalServer
 
                         string newSid = Guid.NewGuid().ToString("N");
                         Sessions[newSid] = Convert.ToString(user["id"]);
-                        WriteJson(stream, 200, new { 
-                            message = "Sesión iniciada con éxito mediante Cuenta Google Institucional UNDC.", 
-                            user = user 
+                        WriteJson(stream, 200, new
+                        {
+                            message = "Sesión iniciada con éxito mediante Cuenta Google Institucional UNDC.",
+                            user = SanitizeUser(user)
                         }, "TIDESK_SESSION=" + newSid + "; Path=/; HttpOnly; SameSite=Lax");
                         return;
                     }
@@ -701,34 +899,169 @@ namespace Tidesk.LocalServer
                     }
                 }
 
-                if (path == "/api/auth/google" && method == "POST")
+                // ----------------------------------------------------------------------
+                // GUARDA GLOBAL DE SOLO LECTURA PARA EL ROL DECANO (Sección 4.1 y 8)
+                // Independiente del método HTTP (POST, PUT, PATCH, DELETE, GET de exportación)
+                // ----------------------------------------------------------------------
+                lock (DbLock)
                 {
-                    var input = DeserializeBody(body);
-                    string email = GetStr(input, "email").ToLowerInvariant().Trim();
-                    string fullName = GetStr(input, "fullName").Trim();
-                    string googleId = GetStr(input, "googleId").Trim();
-                    string picture = GetStr(input, "picture").Trim();
-
-                    string auditAct, errMsg;
-                    int errCode;
-                    var user = ProcessGoogleAuthenticatedUser(googleId, email, fullName, picture, out auditAct, out errMsg, out errCode);
-
-                    if (user == null)
+                    var currentUserCheck = GetSessionUser(sessionId);
+                    if (currentUserCheck != null && Convert.ToString(currentUserCheck["role"]) == "decano")
                     {
-                        WriteJson(stream, errCode, new { message = errMsg }, null);
-                        return;
+                        bool allowedForDecano =
+                            (method == "GET" && (path == "/api/state" || path == "/api/tickets/detail"));
+                        if (!allowedForDecano)
+                        {
+                            AppendAudit(
+                                Convert.ToString(currentUserCheck["fullName"]),
+                                "decano",
+                                "ACCESO_DENEGADO_SOLO_LECTURA",
+                                method + " " + path,
+                                "El rol Decano tiene acceso estrictamente de solo lectura y no puede ejecutar modificaciones ni exportaciones.",
+                                "",
+                                ""
+                            );
+                            SaveDatabase();
+                            WriteJson(stream, 403, new
+                            {
+                                message = "Acceso denegado (403 Forbidden): El rol Decano tiene acceso estrictamente de consulta y solo lectura. No puede modificar datos, gestionar usuarios ni exportar reportes."
+                            }, null);
+                            return;
+                        }
                     }
-
-                    string newSid = Guid.NewGuid().ToString("N");
-                    Sessions[newSid] = Convert.ToString(user["id"]);
-
-                    WriteJson(stream, 200, new { 
-                        message = "Sesión iniciada con éxito mediante Cuenta Google Institucional UNDC.",
-                        user = user 
-                    }, "TIDESK_SESSION=" + newSid + "; Path=/; HttpOnly; SameSite=Lax");
-                    return;
                 }
 
+                // 3. Estado de sesión y datos autorizados por rol (Denegación por defecto)
+                if (path == "/api/state" && method == "GET")
+                {
+                    lock (DbLock)
+                    {
+                        var user = GetSessionUser(sessionId);
+                        var payload = new Dictionary<string, object>();
+
+                        if (user == null)
+                        {
+                            payload["user"] = null;
+                            payload["dbConnected"] = _pgConnected;
+                            payload["dbStatus"] = _pgStatusMessage;
+                            payload["tickets"] = new object[0];
+                            payload["myRequests"] = new object[0];
+                            payload["catalogs"] = new Dictionary<string, object>();
+                            payload["users"] = new object[0];
+                            payload["roles"] = GetCanonicalRolesMetadata();
+                            payload["auditLogs"] = new object[0];
+                            WriteJson(stream, 200, payload, null);
+                            return;
+                        }
+
+                        string role = Convert.ToString(user["role"]);
+                        string uid = Convert.ToString(user["id"]);
+                        var allTickets = ToDictList(_db["tickets"]);
+                        var allUsers = ToDictList(_db["users"]);
+
+                        List<Dictionary<string, object>> visibleTickets;
+                        if (role == "decano" || role == "admin_general" || role == "soporte")
+                        {
+                            visibleTickets = allTickets;
+                        }
+                        else if (role == "jefe_practicas" || role == "admin_redes")
+                        {
+                            visibleTickets = allTickets.Where(t => Convert.ToString(t["assignedJpId"]) == uid).ToList();
+                        }
+                        else
+                        {
+                            visibleTickets = allTickets.Where(t => Convert.ToString(t["requesterId"]) == uid).ToList();
+                        }
+
+                        var myRequests = (role == "decano")
+                            ? new List<Dictionary<string, object>>()
+                            : allTickets.Where(t => Convert.ToString(t["requesterId"]) == uid).ToList();
+
+                        object visibleUsers;
+                        if (role == "admin_general" || role == "decano")
+                        {
+                            visibleUsers = allUsers.Select(u => SanitizeUser(u)).ToList();
+                        }
+                        else if (role == "soporte")
+                        {
+                            visibleUsers = allUsers
+                                .Where(u =>
+                                {
+                                    string r = Convert.ToString(u["role"]);
+                                    return r == "jefe_practicas" || r == "admin_redes" || r == "soporte";
+                                })
+                                .Select(u => SanitizeUser(u))
+                                .ToList();
+                        }
+                        else
+                        {
+                            visibleUsers = new object[0];
+                        }
+
+                        object visibleAudit = (role == "admin_general" || role == "decano")
+                            ? _db["auditLogs"]
+                            : (object)new object[0];
+
+                        payload["user"] = SanitizeUser(user);
+                        payload["dbConnected"] = _pgConnected;
+                        payload["dbStatus"] = _pgStatusMessage;
+                        payload["tickets"] = visibleTickets;
+                        payload["myRequests"] = myRequests;
+                        payload["catalogs"] = _db["catalogs"];
+                        payload["users"] = visibleUsers;
+                        payload["roles"] = GetCanonicalRolesMetadata();
+                        payload["auditLogs"] = visibleAudit;
+
+                        WriteJson(stream, 200, payload, null);
+                        return;
+                    }
+                }
+
+                // 4. Consulta directa de detalle de incidencia con verificación de propiedad (CP13 / CP14)
+                if (path == "/api/tickets/detail" && method == "GET")
+                {
+                    lock (DbLock)
+                    {
+                        var user = GetSessionUser(sessionId);
+                        if (user == null) { WriteJson(stream, 401, new { message = "Sesión requerida." }, null); return; }
+
+                        var q = ParseQueryString(queryString);
+                        int ticketId;
+                        if (!q.ContainsKey("id") || !int.TryParse(q["id"], out ticketId))
+                        {
+                            WriteJson(stream, 400, new { message = "Parámetro id de ticket inválido." }, null);
+                            return;
+                        }
+
+                        var ticket = FindTicket(ticketId);
+                        if (ticket == null) { WriteJson(stream, 404, new { message = "Ticket no encontrado." }, null); return; }
+
+                        string role = Convert.ToString(user["role"]);
+                        string uid = Convert.ToString(user["id"]);
+                        bool canView = false;
+
+                        if (role == "decano" || role == "admin_general" || role == "soporte")
+                            canView = true;
+                        else if (role == "jefe_practicas" || role == "admin_redes")
+                            canView = (Convert.ToString(ticket["assignedJpId"]) == uid || Convert.ToString(ticket["requesterId"]) == uid);
+                        else
+                            canView = (Convert.ToString(ticket["requesterId"]) == uid);
+
+                        if (!canView)
+                        {
+                            AppendAudit(Convert.ToString(user["fullName"]), role, "ACCESO_DENEGADO_TICKET", Convert.ToString(ticket["code"]),
+                                "Intento de consulta no autorizada a incidencia ajena", "", "");
+                            SaveDatabase();
+                            WriteJson(stream, 403, new { message = "Acceso denegado: No tiene autorización para consultar esta incidencia." }, null);
+                            return;
+                        }
+
+                        WriteJson(stream, 200, new { ticket = ticket }, null);
+                        return;
+                    }
+                }
+
+                // 5. Registro de nueva solicitud (Todos excepto Decano)
                 if (path == "/api/tickets" && method == "POST")
                 {
                     var input = DeserializeBody(body);
@@ -737,15 +1070,20 @@ namespace Tidesk.LocalServer
                         var user = GetSessionUser(sessionId);
                         if (user == null) { WriteJson(stream, 401, new { message = "Sesión requerida." }, null); return; }
 
+                        string role = Convert.ToString(user["role"]);
+                        if (role == "decano")
+                        {
+                            WriteJson(stream, 403, new { message = "El rol Decano no puede registrar incidencias." }, null);
+                            return;
+                        }
+
                         string title = GetStr(input, "title").Trim();
                         string description = GetStr(input, "description").Trim();
-                        string priorityCode = GetStr(input, "priorityCode").ToUpperInvariant();
-                        if (string.IsNullOrEmpty(priorityCode)) priorityCode = "PENDIENTE";
                         string location = GetStr(input, "location").Trim();
 
                         if (title.Length < 5 || description.Length < 8 || string.IsNullOrEmpty(location))
                         {
-                            WriteJson(stream, 400, new { message = "Complete el título, descripción y ubicación de la solicitud." }, null);
+                            WriteJson(stream, 400, new { message = "Complete el título (mínimo 5 caracteres), descripción (mínimo 8 caracteres) y ubicación de la solicitud." }, null);
                             return;
                         }
 
@@ -754,14 +1092,11 @@ namespace Tidesk.LocalServer
                         string code = string.Format("TID-2026-{0:D4}", seq);
                         string now = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
 
-                        string prioName = priorityCode == "CRITICA" ? "Crítica" : (priorityCode == "ALTA" ? "Alta" : (priorityCode == "BAJA" ? "Baja" : (priorityCode == "MEDIA" ? "Media" : "Pendiente")));
-                        int slaMin = priorityCode == "CRITICA" ? 240 : (priorityCode == "ALTA" ? 480 : (priorityCode == "BAJA" ? 2880 : 1440));
-
                         var tickets = ToDictList(_db["tickets"]);
                         var histEntry = new Dictionary<string, object>();
                         histEntry["date"] = now;
                         histEntry["actor"] = Convert.ToString(user["fullName"]);
-                        histEntry["role"] = Convert.ToString(user["roleLabel"]);
+                        histEntry["role"] = GetRoleLabel(role);
                         histEntry["action"] = "CREACION_TICKET";
                         histEntry["detail"] = "Solicitud registrada con código único " + code + " en ubicación: " + location;
 
@@ -773,8 +1108,8 @@ namespace Tidesk.LocalServer
                         newTicket["requesterEmail"] = Convert.ToString(user["email"]);
                         newTicket["title"] = title;
                         newTicket["description"] = description;
-                        newTicket["priorityCode"] = string.IsNullOrEmpty(priorityCode) ? "MEDIA" : priorityCode;
-                        newTicket["priorityName"] = prioName;
+                        newTicket["priorityCode"] = "PENDIENTE";
+                        newTicket["priorityName"] = "Pendiente";
                         newTicket["statusCode"] = "PENDIENTE";
                         newTicket["statusName"] = "Pendiente de clasificación";
                         newTicket["publicStatus"] = "Pendiente";
@@ -784,13 +1119,12 @@ namespace Tidesk.LocalServer
                         newTicket["subcategory"] = "—";
                         newTicket["itService"] = "—";
                         newTicket["assignedJpId"] = "";
-                        newTicket["assignedJpName"] = "Sin asignar (Bandeja General)";
+                        newTicket["assignedJpName"] = "Sin asignar (Bandeja de Soporte)";
+                        newTicket["assignedRole"] = "";
                         newTicket["taskInstructions"] = "";
                         newTicket["jpCompletionSummary"] = "";
                         newTicket["solutionSummary"] = "";
                         newTicket["solutionDetails"] = "";
-                        newTicket["slaStatus"] = "EN_TIEMPO";
-                        newTicket["slaRemainingMin"] = slaMin;
                         newTicket["createdAt"] = now;
                         newTicket["updatedAt"] = now;
                         newTicket["comments"] = new List<Dictionary<string, object>>();
@@ -798,7 +1132,7 @@ namespace Tidesk.LocalServer
 
                         tickets.Insert(0, newTicket);
                         _db["tickets"] = tickets;
-                        AppendAudit(Convert.ToString(user["fullName"]), Convert.ToString(user["role"]), "CREACION_TICKET", code, "Título: " + title + " | Prioridad: " + prioName);
+                        AppendAudit(Convert.ToString(user["fullName"]), role, "CREACION_TICKET", code, "Título: " + title + " | Ubicación: " + location, "", "PENDIENTE");
                         SaveDatabase();
 
                         WriteJson(stream, 201, new { message = "Solicitud registrada exitosamente con código " + code, ticket = newTicket }, null);
@@ -806,15 +1140,20 @@ namespace Tidesk.LocalServer
                     }
                 }
 
+                // 6. Clasificación y Prioridad — EXCLUSIVO Responsable de Soporte Tecnológico
                 if (path == "/api/tickets/classify" && method == "POST")
                 {
                     var input = DeserializeBody(body);
                     lock (DbLock)
                     {
                         var user = GetSessionUser(sessionId);
-                        if (user == null || Convert.ToString(user["role"]) != "admin_general")
+                        if (user == null) { WriteJson(stream, 401, new { message = "Sesión requerida." }, null); return; }
+                        string role = Convert.ToString(user["role"]);
+                        if (role != "soporte")
                         {
-                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Administrador General puede clasificar solicitudes y modificar prioridades." }, null);
+                            AppendAudit(Convert.ToString(user["fullName"]), role, "ACCESO_DENEGADO_CLASIFICACION", "ticket:" + GetStr(input, "ticketId"), "Intento no autorizado de clasificar incidencia", "", "");
+                            SaveDatabase();
+                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Responsable de Soporte Tecnológico puede clasificar incidencias y establecer prioridades." }, null);
                             return;
                         }
 
@@ -822,21 +1161,35 @@ namespace Tidesk.LocalServer
                         var ticket = FindTicket(ticketId);
                         if (ticket == null) { WriteJson(stream, 404, new { message = "Ticket no encontrado." }, null); return; }
 
-                        string category = GetStr(input, "category");
-                        string subcategory = GetStr(input, "subcategory");
-                        string itService = GetStr(input, "itService");
-                        string priorityCode = GetStr(input, "priorityCode").ToUpperInvariant();
+                        string st = Convert.ToString(ticket["statusCode"]);
+                        if (st == "CERRADO" || st == "INVALIDADO")
+                        {
+                            WriteJson(stream, 400, new { message = "No se puede reclasificar una incidencia ya resuelta o invalidada." }, null);
+                            return;
+                        }
+
+                        string category = GetStr(input, "category").Trim();
+                        string subcategory = GetStr(input, "subcategory").Trim();
+                        string priorityCode = GetStr(input, "priorityCode").ToUpperInvariant().Trim();
+                        if (string.IsNullOrEmpty(category) || string.IsNullOrEmpty(subcategory) ||
+                            (priorityCode != "BAJA" && priorityCode != "MEDIA" && priorityCode != "ALTA" && priorityCode != "CRITICA"))
+                        {
+                            WriteJson(stream, 400, new { message = "Debe seleccionar categoría, subcategoría y una prioridad válida (Baja, Media, Alta o Crítica)." }, null);
+                            return;
+                        }
+
                         string prioName = priorityCode == "CRITICA" ? "Crítica" : (priorityCode == "ALTA" ? "Alta" : (priorityCode == "BAJA" ? "Baja" : "Media"));
                         string now = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
 
-                        string oldPrio = Convert.ToString(ticket["priorityName"]);
+                        string oldVal = Convert.ToString(ticket["category"]) + " / " + Convert.ToString(ticket["subcategory"]) + " / Prioridad: " + Convert.ToString(ticket["priorityName"]);
+                        string newVal = category + " / " + subcategory + " / Prioridad: " + prioName;
+
                         ticket["itArea"] = "Soporte Técnico e Infraestructura";
                         ticket["category"] = category;
                         ticket["subcategory"] = subcategory;
-                        ticket["itService"] = itService;
                         ticket["priorityCode"] = priorityCode;
                         ticket["priorityName"] = prioName;
-                        if (Convert.ToString(ticket["statusCode"]) == "PENDIENTE")
+                        if (st == "PENDIENTE")
                         {
                             ticket["statusCode"] = "EN_ATENCION";
                             ticket["statusName"] = "En atención";
@@ -844,106 +1197,158 @@ namespace Tidesk.LocalServer
                         }
                         ticket["updatedAt"] = now;
 
-                        AddTicketHistory(ticket, Convert.ToString(user["fullName"]), "Administrador General", "CLASIFICACION_TICKET",
-                            "Clasificado en «" + category + "» · Servicio: «" + itService + "» · Prioridad: " + oldPrio + " → " + prioName);
-                        AppendAudit(Convert.ToString(user["fullName"]), "admin_general", "CLASIFICACION_TICKET", Convert.ToString(ticket["code"]),
-                            "Categoría: " + category + " | Prioridad: " + prioName);
+                        AddTicketHistory(ticket, Convert.ToString(user["fullName"]), GetRoleLabel(role), "CLASIFICACION_TICKET",
+                            "Clasificado en «" + category + " › " + subcategory + "» · Prioridad: " + prioName);
+                        AppendAudit(Convert.ToString(user["fullName"]), role, "CLASIFICACION_TICKET", Convert.ToString(ticket["code"]),
+                            "Categoría: " + category + " | Subcategoría: " + subcategory + " | Prioridad: " + prioName, oldVal, newVal);
                         SaveDatabase();
 
-                        WriteJson(stream, 200, new { message = "Solicitud clasificada y prioridad definitiva actualizada." }, null);
+                        WriteJson(stream, 200, new { message = "Incidencia clasificada y prioridad definitiva guardada." }, null);
                         return;
                     }
                 }
 
+                // 7. Tomar incidencia para atención directa — EXCLUSIVO Responsable de Soporte Tecnológico
                 if (path == "/api/tickets/take-resolve" && method == "POST")
                 {
                     var input = DeserializeBody(body);
                     lock (DbLock)
                     {
                         var user = GetSessionUser(sessionId);
-                        if (user == null || Convert.ToString(user["role"]) != "admin_general")
+                        if (user == null) { WriteJson(stream, 401, new { message = "Sesión requerida." }, null); return; }
+                        string role = Convert.ToString(user["role"]);
+                        if (role != "soporte")
                         {
-                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Administrador General puede tomar solicitudes." }, null);
+                            AppendAudit(Convert.ToString(user["fullName"]), role, "ACCESO_DENEGADO_TOMA", "ticket:" + GetStr(input, "ticketId"), "Intento no autorizado de tomar incidencia", "", "");
+                            SaveDatabase();
+                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Responsable de Soporte Tecnológico puede tomar incidencias directamente." }, null);
                             return;
                         }
 
                         int ticketId = Convert.ToInt32(input["ticketId"]);
-
                         var ticket = FindTicket(ticketId);
                         if (ticket == null) { WriteJson(stream, 404, new { message = "Ticket no encontrado." }, null); return; }
 
+                        string st = Convert.ToString(ticket["statusCode"]);
+                        if (st == "CERRADO" || st == "INVALIDADO")
+                        {
+                            WriteJson(stream, 400, new { message = "No se puede tomar una incidencia ya resuelta o invalidada." }, null);
+                            return;
+                        }
+
                         string now = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
-                        string adminName = Convert.ToString(user["fullName"]);
+                        string supportName = Convert.ToString(user["fullName"]);
+                        string prevId = Convert.ToString(ticket["assignedJpId"]);
+                        string prevName = Convert.ToString(ticket["assignedJpName"]);
 
                         ticket["assignedJpId"] = Convert.ToString(user["id"]);
-                        ticket["assignedJpName"] = adminName + " (Administrador General)";
+                        ticket["assignedJpName"] = supportName + " (Soporte Tecnológico)";
+                        ticket["assignedRole"] = "soporte";
                         ticket["statusCode"] = "EN_ATENCION";
-                        ticket["statusName"] = "En atención por Administrador";
+                        ticket["statusName"] = "En atención por Soporte";
                         ticket["publicStatus"] = "En atención";
                         ticket["updatedAt"] = now;
 
-                        AddTicketHistory(ticket, adminName, "Administrador General", "SOLICITUD_TOMADA_POR_ADMIN",
-                            "La solicitud fue tomada directamente por el Administrador General (" + adminName + ") para su atención directa.");
-
-                        AppendAudit(adminName, "admin_general", "SOLICITUD_TOMADA_POR_ADMIN",
-                            Convert.ToString(ticket["code"]), "Solicitud tomada para atención directa por el Administrador General");
+                        AddTicketHistory(ticket, supportName, GetRoleLabel(role), "TOMA_DIRECTA_SOPORTE",
+                            "La incidencia fue tomada directamente por el Responsable de Soporte Tecnológico (" + supportName + ") para atención directa.");
+                        RecordAssignmentHistory(Convert.ToString(ticket["code"]), prevId, prevName, Convert.ToString(user["id"]), supportName, "soporte", supportName, "Atención directa por Soporte");
+                        AppendAudit(supportName, role, "TOMA_DIRECTA_SOPORTE", Convert.ToString(ticket["code"]),
+                            "Incidencia asumida directamente por Soporte Tecnológico", prevName, supportName + " (Soporte Tecnológico)");
                         SaveDatabase();
 
-                        WriteJson(stream, 200, new { message = "Solicitud tomada para tu atención directa. Ya puedes registrar avances o cerrarla." }, null);
+                        WriteJson(stream, 200, new { message = "Incidencia tomada bajo tu responsabilidad directa. Ya puedes registrar avances o resolverla." }, null);
                         return;
                     }
                 }
 
-                if (path == "/api/tickets/assign-jp" && method == "POST")
+                // 8. Asignación / Derivación / Reasignación a JP o Administrador de Redes — EXCLUSIVO Soporte
+                if ((path == "/api/tickets/assign" || path == "/api/tickets/assign-jp") && method == "POST")
                 {
                     var input = DeserializeBody(body);
                     lock (DbLock)
                     {
                         var user = GetSessionUser(sessionId);
-                        if (user == null || Convert.ToString(user["role"]) != "admin_general")
+                        if (user == null) { WriteJson(stream, 401, new { message = "Sesión requerida." }, null); return; }
+                        string role = Convert.ToString(user["role"]);
+                        if (role != "soporte")
                         {
-                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Administrador General puede asignar o reasignar Jefes de Prácticas." }, null);
+                            AppendAudit(Convert.ToString(user["fullName"]), role, "ACCESO_DENEGADO_ASIGNACION", "ticket:" + GetStr(input, "ticketId"), "Intento no autorizado de asignar o derivar incidencia", "", "");
+                            SaveDatabase();
+                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Responsable de Soporte Tecnológico puede asignar o reasignar incidencias." }, null);
                             return;
                         }
 
                         int ticketId = Convert.ToInt32(input["ticketId"]);
-                        string jpId = GetStr(input, "jpUserId");
+                        string assigneeId = GetStr(input, "assigneeUserId").Trim();
+                        if (string.IsNullOrEmpty(assigneeId)) assigneeId = GetStr(input, "jpUserId").Trim();
                         string instructions = GetStr(input, "taskInstructions").Trim();
 
                         var ticket = FindTicket(ticketId);
-                        var jpUser = FindUser(jpId);
-                        if (ticket == null || jpUser == null)
+                        var targetUser = FindUser(assigneeId);
+                        if (ticket == null || targetUser == null)
                         {
-                            WriteJson(stream, 404, new { message = "Ticket o Jefe de Prácticas no encontrado." }, null);
+                            WriteJson(stream, 404, new { message = "Incidencia o responsable técnico no encontrado." }, null);
                             return;
                         }
 
-                        bool isReassign = !string.IsNullOrEmpty(Convert.ToString(ticket["assignedJpId"]));
-                        string now = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
+                        string st = Convert.ToString(ticket["statusCode"]);
+                        if (st == "CERRADO" || st == "INVALIDADO")
+                        {
+                            WriteJson(stream, 400, new { message = "No se puede asignar o reasignar una incidencia ya resuelta o invalidada." }, null);
+                            return;
+                        }
 
-                        ticket["assignedJpId"] = jpId;
-                        ticket["assignedJpName"] = Convert.ToString(jpUser["fullName"]);
+                        // CP19: Rechazar asignación a usuario deshabilitado
+                        if (!Convert.ToBoolean(targetUser["isActive"]))
+                        {
+                            WriteJson(stream, 400, new { message = "Operación rechazada: No se puede asignar una incidencia a un usuario deshabilitado." }, null);
+                            return;
+                        }
+
+                        string targetRole = Convert.ToString(targetUser["role"]);
+                        if (targetRole != "jefe_practicas" && targetRole != "admin_redes" && targetRole != "soporte")
+                        {
+                            WriteJson(stream, 400, new { message = "Solo se puede derivar incidencias a un Jefe de Prácticas (JP), Administrador de Redes o Responsable de Soporte activo." }, null);
+                            return;
+                        }
+
+                        string prevId = Convert.ToString(ticket["assignedJpId"]);
+                        string prevName = Convert.ToString(ticket["assignedJpName"]);
+                        bool isReassign = !string.IsNullOrEmpty(prevId);
+                        string now = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
+                        string targetName = Convert.ToString(targetUser["fullName"]);
+
+                        string newStatusCode = targetRole == "admin_redes" ? "DERIVADO_REDES" : (targetRole == "jefe_practicas" ? "ASIGNADO" : "EN_ATENCION");
+                        string newStatusName = targetRole == "admin_redes" ? "Derivado a Administrador de Redes" : (targetRole == "jefe_practicas" ? "Derivado a JP" : "En atención por Soporte");
+                        string displayAssignee = targetRole == "admin_redes" ? targetName + " (Admin. Redes)" : (targetRole == "soporte" ? targetName + " (Soporte Tecnológico)" : targetName);
+
+                        ticket["assignedJpId"] = assigneeId;
+                        ticket["assignedJpName"] = displayAssignee;
+                        ticket["assignedRole"] = targetRole;
                         ticket["taskInstructions"] = instructions;
-                        ticket["statusCode"] = "ASIGNADO";
-                        ticket["statusName"] = "Asignado a JP";
+                        ticket["statusCode"] = newStatusCode;
+                        ticket["statusName"] = newStatusName;
                         ticket["publicStatus"] = "En atención";
                         ticket["updatedAt"] = now;
 
-                        AddTicketHistory(ticket, Convert.ToString(user["fullName"]), "Administrador General",
-                            isReassign ? "REASIGNACION_JP" : "ASIGNACION_JP",
-                            "Asignado a JP " + jpUser["fullName"] + ". Instrucciones: " + instructions);
+                        string actionCode = isReassign
+                            ? "REASIGNACION_INCIDENCIA"
+                            : (targetRole == "admin_redes" ? "DERIVACION_REDES" : "ASIGNACION_JP");
 
-                        AppendAudit(Convert.ToString(user["fullName"]), "admin_general",
-                            isReassign ? "REASIGNACION_JP" : "ASIGNACION_JP",
-                            Convert.ToString(ticket["code"]),
-                            "JP: " + jpUser["fullName"] + " | Instrucciones: " + instructions);
+                        string histDetail = (isReassign ? "Reasignado a " : "Derivado a ") + GetRoleLabel(targetRole) + ": " + targetName +
+                            (string.IsNullOrEmpty(instructions) ? "" : " | Instrucciones: " + instructions);
+
+                        AddTicketHistory(ticket, Convert.ToString(user["fullName"]), GetRoleLabel(role), actionCode, histDetail);
+                        RecordAssignmentHistory(Convert.ToString(ticket["code"]), prevId, prevName, assigneeId, targetName, targetRole, Convert.ToString(user["fullName"]), instructions);
+                        AppendAudit(Convert.ToString(user["fullName"]), role, actionCode, Convert.ToString(ticket["code"]), histDetail, prevName, displayAssignee);
                         SaveDatabase();
 
-                        WriteJson(stream, 200, new { message = "Solicitud asignada al Jefe de Prácticas " + jpUser["fullName"] + "." }, null);
+                        WriteJson(stream, 200, new { message = "Incidencia " + (isReassign ? "reasignada" : "derivada") + " a " + targetName + " (" + GetRoleLabel(targetRole) + ")." }, null);
                         return;
                     }
                 }
 
+                // 9. Registro de avances y resolución/cierre — EXCLUSIVO responsable asignado (Soporte, Redes o JP)
                 if (path == "/api/tickets/progress" && method == "POST")
                 {
                     var input = DeserializeBody(body);
@@ -952,6 +1357,15 @@ namespace Tidesk.LocalServer
                         var user = GetSessionUser(sessionId);
                         if (user == null) { WriteJson(stream, 401, new { message = "No autenticado." }, null); return; }
 
+                        string role = Convert.ToString(user["role"]);
+                        if (role != "soporte" && role != "admin_redes" && role != "jefe_practicas")
+                        {
+                            AppendAudit(Convert.ToString(user["fullName"]), role, "ACCESO_DENEGADO_AVANCE", "ticket:" + GetStr(input, "ticketId"), "Rol sin permisos operativos para registrar avances o cerrar", "", "");
+                            SaveDatabase();
+                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el responsable técnico asignado (Soporte, Redes o JP) puede registrar avances o resolver incidencias." }, null);
+                            return;
+                        }
+
                         int ticketId = Convert.ToInt32(input["ticketId"]);
                         string content = GetStr(input, "content").Trim();
                         bool finishTask = input.ContainsKey("finishTask") && Convert.ToBoolean(input["finishTask"]);
@@ -959,19 +1373,36 @@ namespace Tidesk.LocalServer
                         var ticket = FindTicket(ticketId);
                         if (ticket == null) { WriteJson(stream, 404, new { message = "Ticket no encontrado." }, null); return; }
 
-                        string role = Convert.ToString(user["role"]);
-                        if (role == "jefe_practicas" && Convert.ToString(ticket["assignedJpId"]) != Convert.ToString(user["id"]))
+                        string st = Convert.ToString(ticket["statusCode"]);
+                        if (st == "CERRADO" || st == "INVALIDADO")
                         {
-                            WriteJson(stream, 403, new { message = "Restricción: Un JP solo puede intervenir en tickets que le han sido asignados." }, null);
+                            WriteJson(stream, 400, new { message = "La incidencia ya se encuentra resuelta o invalidada." }, null);
+                            return;
+                        }
+
+                        // Verificación estricta de asignación propia (CP13)
+                        if (Convert.ToString(ticket["assignedJpId"]) != Convert.ToString(user["id"]))
+                        {
+                            AppendAudit(Convert.ToString(user["fullName"]), role, "ACCESO_DENEGADO_TAREA_AJENA", Convert.ToString(ticket["code"]),
+                                "Intento de registrar avance o cierre en incidencia no asignada a su usuario", "", "");
+                            SaveDatabase();
+                            WriteJson(stream, 403, new { message = "Restricción operativa: Solo puede registrar avances o resolver incidencias asignadas a su propio usuario." }, null);
+                            return;
+                        }
+
+                        if (content.Length < 3)
+                        {
+                            WriteJson(stream, 400, new { message = "Ingrese el detalle del avance o la solución técnica aplicada." }, null);
                             return;
                         }
 
                         string now = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
+                        string roleLabel = GetRoleLabel(role);
                         var comments = ToDictList(ticket["comments"]);
                         var com = new Dictionary<string, object>();
                         com["author"] = Convert.ToString(user["fullName"]);
-                        com["role"] = Convert.ToString(user["roleLabel"]);
-                        com["type"] = finishTask ? "TAREA_TERMINADA_JP" : "AVANCE";
+                        com["role"] = roleLabel;
+                        com["type"] = finishTask ? "SOLUCION_RESUELTA" : "AVANCE";
                         com["content"] = content;
                         com["date"] = now;
                         com["public"] = true;
@@ -980,84 +1411,43 @@ namespace Tidesk.LocalServer
 
                         if (finishTask)
                         {
+                            string oldStatus = Convert.ToString(ticket["statusName"]);
                             ticket["jpCompletionSummary"] = content;
                             ticket["statusCode"] = "CERRADO";
-                            ticket["statusName"] = "Cerrado / Resuelto";
-                            ticket["publicStatus"] = "Atendido y resuelto";
-                            ticket["solutionSummary"] = string.IsNullOrEmpty(content) ? "Trabajo finalizado y resuelto por " + Convert.ToString(user["fullName"]) + "." : content;
+                            ticket["statusName"] = "Resuelto";
+                            ticket["publicStatus"] = "Resuelto";
+                            ticket["solutionSummary"] = content;
                             ticket["resolvedAt"] = now;
                             ticket["closedAt"] = now;
+                            ticket["resolvedById"] = Convert.ToString(user["id"]);
+                            ticket["resolvedByName"] = Convert.ToString(user["fullName"]);
+                            ticket["resolvedByRole"] = roleLabel;
 
-                            string actorLabel = role == "admin_general" ? "Administrador General" : "Jefe de Prácticas";
-                            AddTicketHistory(ticket, Convert.ToString(user["fullName"]), actorLabel, "TERMINO_Y_CIERRE_TRABAJO",
-                                "Atención completada y ticket cerrado: " + (string.IsNullOrEmpty(content) ? "Trabajo concluido" : content));
-                            AppendAudit(Convert.ToString(user["fullName"]), role, "TERMINO_Y_CIERRE_TRABAJO", Convert.ToString(ticket["code"]), content);
+                            AddTicketHistory(ticket, Convert.ToString(user["fullName"]), roleLabel, "INCIDENCIA_RESUELTA",
+                                "Solución técnica aplicada y cierre directo: " + content);
+                            AppendAudit(Convert.ToString(user["fullName"]), role, "CIERRE_INCIDENCIA", Convert.ToString(ticket["code"]),
+                                "Solución: " + content, oldStatus, "Resuelto");
                         }
                         else
                         {
-                            if (Convert.ToString(ticket["statusCode"]) == "ASIGNADO")
+                            if (st == "ASIGNADO" || st == "DERIVADO_REDES")
                             {
                                 ticket["statusCode"] = "EN_ATENCION";
-                                ticket["statusName"] = "En atención";
+                                ticket["statusName"] = role == "admin_redes" ? "En atención por Redes" : (role == "jefe_practicas" ? "En atención por JP" : "En atención por Soporte");
                             }
-                            AddTicketHistory(ticket, Convert.ToString(user["fullName"]), Convert.ToString(user["roleLabel"]), "REGISTRO_AVANCE", content);
-                            AppendAudit(Convert.ToString(user["fullName"]), role, "REGISTRO_AVANCE", Convert.ToString(ticket["code"]), content);
+                            AddTicketHistory(ticket, Convert.ToString(user["fullName"]), roleLabel, "REGISTRO_AVANCE", content);
+                            AppendAudit(Convert.ToString(user["fullName"]), role, "REGISTRO_AVANCE", Convert.ToString(ticket["code"]), content, "", "");
                         }
 
                         ticket["updatedAt"] = now;
                         SaveDatabase();
 
-                        WriteJson(stream, 200, new { message = finishTask ? "Trabajo concluido. La solicitud ha sido resuelta y cerrada exitosamente." : "Avance registrado correctamente." }, null);
+                        WriteJson(stream, 200, new { message = finishTask ? "Solución registrada. La incidencia ha pasado al estado Resuelto." : "Avance registrado correctamente en el historial." }, null);
                         return;
                     }
                 }
 
-                if (path == "/api/tickets/solution-close" && method == "POST")
-                {
-                    var input = DeserializeBody(body);
-                    lock (DbLock)
-                    {
-                        var user = GetSessionUser(sessionId);
-                        if (user == null || Convert.ToString(user["role"]) != "admin_general")
-                        {
-                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Administrador General puede registrar la solución definitiva y cerrar tickets." }, null);
-                            return;
-                        }
-
-                        int ticketId = Convert.ToInt32(input["ticketId"]);
-                        string solutionSummary = GetStr(input, "solutionSummary").Trim();
-                        string solutionDetails = GetStr(input, "solutionDetails").Trim();
-
-                        if (solutionSummary.Length < 5)
-                        {
-                            WriteJson(stream, 400, new { message = "Debe ingresar la solución definitiva antes de cerrar el ticket." }, null);
-                            return;
-                        }
-
-                        var ticket = FindTicket(ticketId);
-                        if (ticket == null) { WriteJson(stream, 404, new { message = "Ticket no encontrado." }, null); return; }
-
-                        string now = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
-                        ticket["solutionSummary"] = solutionSummary;
-                        ticket["solutionDetails"] = solutionDetails;
-                        ticket["statusCode"] = "CERRADO";
-                        ticket["statusName"] = "Cerrado definitivamente";
-                        ticket["publicStatus"] = "Cerrado";
-                        ticket["slaStatus"] = "CUMPLIDO";
-                        ticket["slaRemainingMin"] = 0;
-                        ticket["updatedAt"] = now;
-
-                        AddTicketHistory(ticket, Convert.ToString(user["fullName"]), "Administrador General", "SOLUCION_Y_CIERRE_DEFINITIVO",
-                            "Solución definitiva registrada y ticket cerrado: " + solutionSummary);
-                        AppendAudit(Convert.ToString(user["fullName"]), "admin_general", "CIERRE_DEFINITIVO_TICKET", Convert.ToString(ticket["code"]),
-                            "Solución: " + solutionSummary);
-                        SaveDatabase();
-
-                        WriteJson(stream, 200, new { message = "Solución definitiva registrada y ticket " + ticket["code"] + " cerrado exitosamente." }, null);
-                        return;
-                    }
-                }
-
+                // 10. Invalidar / Desistir solicitud propia antes de su cierre
                 if (path == "/api/tickets/invalidate" && method == "POST")
                 {
                     var input = DeserializeBody(body);
@@ -1066,40 +1456,50 @@ namespace Tidesk.LocalServer
                         var user = GetSessionUser(sessionId);
                         if (user == null) { WriteJson(stream, 401, new { message = "Sesión requerida." }, null); return; }
 
+                        string role = Convert.ToString(user["role"]);
+                        if (role == "decano")
+                        {
+                            WriteJson(stream, 403, new { message = "El rol Decano no puede invalidar incidencias." }, null);
+                            return;
+                        }
+
                         int ticketId = Convert.ToInt32(input["ticketId"]);
                         string reason = GetStr(input, "reason").Trim();
 
                         var ticket = FindTicket(ticketId);
                         if (ticket == null) { WriteJson(stream, 404, new { message = "Ticket no encontrado." }, null); return; }
 
-                        string role = Convert.ToString(user["role"]);
-                        if (role == "solicitante" && Convert.ToString(ticket["requesterId"]) != Convert.ToString(user["id"]))
+                        if (Convert.ToString(ticket["requesterId"]) != Convert.ToString(user["id"]))
                         {
-                            WriteJson(stream, 403, new { message = "No tiene permisos para invalidar una solicitud de otro usuario." }, null);
+                            AppendAudit(Convert.ToString(user["fullName"]), role, "ACCESO_DENEGADO_INVALIDACION", Convert.ToString(ticket["code"]),
+                                "Intento de invalidar una incidencia perteneciente a otro usuario", "", "");
+                            SaveDatabase();
+                            WriteJson(stream, 403, new { message = "No tiene permisos para invalidar una solicitud registrada por otro usuario." }, null);
                             return;
                         }
 
                         string st = Convert.ToString(ticket["statusCode"]);
                         if (st == "CERRADO" || st == "INVALIDADO")
                         {
-                            WriteJson(stream, 400, new { message = "El ticket ya se encuentra cerrado o invalidado." }, null);
+                            WriteJson(stream, 400, new { message = "El ticket ya se encuentra resuelto o invalidado." }, null);
                             return;
                         }
 
                         string now = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
+                        string oldStatus = Convert.ToString(ticket["statusName"]);
                         string detailMsg = string.IsNullOrEmpty(reason)
                             ? "Ticket invalidado por el usuario solicitante (desistimiento o error de registro)."
                             : "Ticket invalidado por el usuario solicitante. Motivo: " + reason;
 
                         ticket["statusCode"] = "INVALIDADO";
                         ticket["statusName"] = "Invalidado por usuario";
-                        ticket["publicStatus"] = "Invalidado por usuario";
+                        ticket["publicStatus"] = "Invalidado";
                         ticket["updatedAt"] = now;
 
                         var comments = ToDictList(ticket["comments"]);
                         var com = new Dictionary<string, object>();
                         com["author"] = Convert.ToString(user["fullName"]);
-                        com["role"] = Convert.ToString(user["roleLabel"]);
+                        com["role"] = GetRoleLabel(role);
                         com["type"] = "INVALIDACION_USUARIO";
                         com["content"] = detailMsg;
                         com["date"] = now;
@@ -1107,8 +1507,8 @@ namespace Tidesk.LocalServer
                         comments.Add(com);
                         ticket["comments"] = comments;
 
-                        AddTicketHistory(ticket, Convert.ToString(user["fullName"]), Convert.ToString(user["roleLabel"]), "TICKET_INVALIDADO_USUARIO", detailMsg);
-                        AppendAudit(Convert.ToString(user["fullName"]), role, "TICKET_INVALIDADO_USUARIO", Convert.ToString(ticket["code"]), detailMsg);
+                        AddTicketHistory(ticket, Convert.ToString(user["fullName"]), GetRoleLabel(role), "TICKET_INVALIDADO_USUARIO", detailMsg);
+                        AppendAudit(Convert.ToString(user["fullName"]), role, "TICKET_INVALIDADO_USUARIO", Convert.ToString(ticket["code"]), detailMsg, oldStatus, "Invalidado");
                         SaveDatabase();
 
                         WriteJson(stream, 200, new { message = "El ticket ha sido invalidado y registrado en el historial.", ticket = ticket }, null);
@@ -1116,21 +1516,34 @@ namespace Tidesk.LocalServer
                     }
                 }
 
+                // 11. Gestión de Usuarios y Personal — EXCLUSIVO Director de Escuela (admin_general)
                 if (path == "/api/users/create" && method == "POST")
                 {
                     var input = DeserializeBody(body);
                     lock (DbLock)
                     {
                         var user = GetSessionUser(sessionId);
-                        if (user == null || Convert.ToString(user["role"]) != "admin_general")
+                        if (user == null) { WriteJson(stream, 401, new { message = "Sesión requerida." }, null); return; }
+                        string actorRole = Convert.ToString(user["role"]);
+                        if (actorRole != "admin_general")
                         {
-                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Administrador General puede registrar o asignar roles a usuarios." }, null);
+                            AppendAudit(Convert.ToString(user["fullName"]), actorRole, "ACCESO_DENEGADO_GESTION_USUARIOS", GetStr(input, "email"), "Intento no autorizado de registrar o preasignar rol", "", "");
+                            SaveDatabase();
+                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Director de Escuela (Administrador General) puede registrar personal o preasignar roles." }, null);
                             return;
                         }
 
                         string email = GetStr(input, "email").ToLowerInvariant().Trim();
-                        string role = GetStr(input, "role").Trim();
+                        string role = GetStr(input, "role").Trim().ToLowerInvariant();
+                        bool confirmPrivileged = input.ContainsKey("confirmPrivileged") && Convert.ToBoolean(input["confirmPrivileged"]);
+                        string justification = GetStr(input, "justification").Trim();
+
                         if (string.IsNullOrEmpty(role)) role = "jefe_practicas";
+                        if (!ValidRoles.Contains(role))
+                        {
+                            WriteJson(stream, 400, new { message = "Rol no válido. Roles autorizados: decano, admin_general, soporte, admin_redes, jefe_practicas, solicitante." }, null);
+                            return;
+                        }
 
                         if (string.IsNullOrEmpty(email) || !email.EndsWith("@" + _googleAllowedDomain, StringComparison.OrdinalIgnoreCase))
                         {
@@ -1138,38 +1551,58 @@ namespace Tidesk.LocalServer
                             return;
                         }
 
-                        string roleLabel = "Jefe de Prácticas (JP)";
-                        string[] perms = new[] { "jp.view_assigned", "jp.register_progress", "jp.upload_evidence", "jp.finish_task" };
-                        if (role == "admin_general")
+                        // Procedimiento controlado para roles privilegiados (Director y Decano)
+                        if ((role == "admin_general" || role == "decano") && !confirmPrivileged)
                         {
-                            roleLabel = "Administrador General";
-                            perms = new[] { "*" };
+                            WriteJson(stream, 400, new { message = "La asignación del rol privilegiado (" + GetRoleLabel(role) + ") requiere confirmación institucional explícita." }, null);
+                            return;
                         }
-                        else if (role == "solicitante")
-                        {
-                            roleLabel = "Solicitante Universitario";
-                            perms = new string[0];
-                        }
-                        else
-                        {
-                            role = "jefe_practicas";
-                        }
+
+                        string roleLabel = GetRoleLabel(role);
+                        string[] perms = GetRolePermissions(role);
 
                         var users = ToDictList(_db["users"]);
                         var existing = users.FirstOrDefault(u => Convert.ToString(u["email"]).ToLowerInvariant() == email);
                         if (existing != null)
                         {
+                            if (Convert.ToString(existing["id"]) == Convert.ToString(user["id"]))
+                            {
+                                WriteJson(stream, 403, new { message = "Política de seguridad: No puede modificar su propio rol." }, null);
+                                return;
+                            }
+
+                            string prevRole = Convert.ToString(existing["role"]);
+                            if (prevRole == "admin_general" && role != "admin_general" && CountActiveDirectors() <= 1)
+                            {
+                                WriteJson(stream, 400, new { message = "Operación bloqueada: No se puede retirar al último Director de Escuela – Administrador General activo." }, null);
+                                return;
+                            }
+
                             existing["role"] = role;
                             existing["roleLabel"] = roleLabel;
+                            existing["department"] = GetRoleDepartment(role);
                             existing["permissions"] = perms;
                             existing["isActive"] = true;
-                            AppendAudit(Convert.ToString(user["fullName"]), "admin_general", "ASIGNAR_ROL_CORREO", email, "Rol actualizado a " + roleLabel);
+
+                            // Invalidar sesiones activas del usuario modificado
+                            InvalidateUserSessions(Convert.ToString(existing["id"]));
+
+                            // Si pierde capacidad operativa, liberar tickets abiertos asignados directamente
+                            if ((prevRole == "soporte" || prevRole == "admin_redes" || prevRole == "jefe_practicas") &&
+                                (role == "solicitante" || role == "decano" || role == "admin_general"))
+                            {
+                                ReleaseOrTransferOpenTickets(Convert.ToString(existing["id"]), Convert.ToString(existing["fullName"]), "", "", "",
+                                    Convert.ToString(user["fullName"]), GetRoleLabel(actorRole), "Cambio de rol a " + roleLabel);
+                            }
+
+                            string detail = "Rol actualizado a " + roleLabel + (string.IsNullOrEmpty(justification) ? "" : " | Sustento: " + justification);
+                            AppendAudit(Convert.ToString(user["fullName"]), actorRole, "ASIGNAR_ROL_CORREO", email, detail, prevRole, role);
                             SaveDatabase();
-                            WriteJson(stream, 200, new { message = "El usuario ya existía. Se actualizó su rol a " + roleLabel + " con permisos activos." }, null);
+                            WriteJson(stream, 200, new { message = "El usuario ya existía. Se actualizó su rol a " + roleLabel + " y sus sesiones previas fueron reevaluadas." }, null);
                             return;
                         }
 
-                        string prefix = role == "admin_general" ? "u-admin-" : (role == "jefe_practicas" ? "u-jp-" : "u-sol-");
+                        string prefix = role == "admin_general" ? "u-dir-" : (role == "decano" ? "u-dec-" : (role == "soporte" ? "u-sop-" : (role == "admin_redes" ? "u-red-" : (role == "jefe_practicas" ? "u-jp-" : "u-sol-"))));
                         string defaultName = email.Split('@')[0].ToUpperInvariant();
                         var newUser = new Dictionary<string, object>();
                         newUser["id"] = prefix + Guid.NewGuid().ToString("N").Substring(0, 8);
@@ -1178,7 +1611,7 @@ namespace Tidesk.LocalServer
                         newUser["passwordHash"] = "";
                         newUser["role"] = role;
                         newUser["roleLabel"] = roleLabel;
-                        newUser["department"] = role == "admin_general" ? "Oficina de Tecnologías de la Información (OTI)" : (role == "jefe_practicas" ? "Soporte Técnico" : "Comunidad Universitaria UNDC");
+                        newUser["department"] = GetRoleDepartment(role);
                         newUser["campus"] = "Universidad Nacional de Cañete";
                         newUser["phone"] = "";
                         newUser["emailConfirmed"] = true;
@@ -1194,104 +1627,48 @@ namespace Tidesk.LocalServer
 
                         users.Add(newUser);
                         _db["users"] = users;
-                        AppendAudit(Convert.ToString(user["fullName"]), "admin_general", "PRE_REGISTRO_USUARIO", email, "Pre-registro de acceso con rol: " + roleLabel);
+                        string createDetail = "Pre-registro de acceso con rol: " + roleLabel + (string.IsNullOrEmpty(justification) ? "" : " | Sustento: " + justification);
+                        AppendAudit(Convert.ToString(user["fullName"]), actorRole, "PRE_REGISTRO_USUARIO", email, createDetail, "ninguno", role);
                         SaveDatabase();
 
-                        WriteJson(stream, 200, new { message = "Usuario registrado exitosamente con rol " + roleLabel + ". Podrá acceder directamente con Google Workspace." }, null);
+                        WriteJson(stream, 200, new { message = "Usuario pre-registrado exitosamente con rol " + roleLabel + ". Al ingresar con Google Workspace se actualizarán automáticamente sus datos oficiales.", user = SanitizeUser(newUser) }, null);
                         return;
                     }
                 }
 
-                if (path == "/api/users/jp" && method == "POST")
-                {
-                    var input = DeserializeBody(body);
-                    lock (DbLock)
-                    {
-                        var user = GetSessionUser(sessionId);
-                        if (user == null || Convert.ToString(user["role"]) != "admin_general")
-                        {
-                            WriteJson(stream, 403, new { message = "Exclusivo de Justino." }, null);
-                            return;
-                        }
-
-                        string fullName = GetStr(input, "fullName").Trim();
-                        string email = GetStr(input, "email").ToLowerInvariant().Trim();
-                        string campus = GetStr(input, "campus").Trim();
-                        string password = GetStr(input, "password");
-
-                        var users = ToDictList(_db["users"]);
-                        if (users.Any(u => Convert.ToString(u["email"]).ToLowerInvariant() == email))
-                        {
-                            WriteJson(stream, 409, new { message = "El correo ya está registrado." }, null);
-                            return;
-                        }
-
-                        var newJp = new Dictionary<string, object>();
-                        newJp["id"] = "u-jp-" + Guid.NewGuid().ToString("N").Substring(0, 6);
-                        newJp["fullName"] = fullName;
-                        newJp["email"] = email;
-                        newJp["passwordHash"] = Sha256(string.IsNullOrEmpty(password) ? "JpSoporte2026!" : password);
-                        newJp["role"] = "jefe_practicas";
-                        newJp["roleLabel"] = "Jefe de Prácticas (JP)";
-                        newJp["department"] = "Soporte Técnico — " + campus;
-                        newJp["campus"] = campus;
-                        newJp["phone"] = "";
-                        newJp["emailConfirmed"] = true;
-                        newJp["isActive"] = true;
-                        newJp["failedAttempts"] = 0;
-                        newJp["permissions"] = new[] { "jp.view_assigned", "jp.register_progress", "jp.upload_evidence", "jp.report_problem", "jp.finish_task" };
-                        newJp["createdAt"] = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
-
-                        users.Add(newJp);
-                        _db["users"] = users;
-                        AppendAudit(Convert.ToString(user["fullName"]), "admin_general", "REGISTRO_NUEVO_JP", email, "JP creado y habilitado: " + fullName);
-                        SaveDatabase();
-
-                        WriteJson(stream, 200, new { message = "Jefe de Prácticas registrado y habilitado exitosamente." }, null);
-                        return;
-                    }
-                }
-
-                if (path == "/api/users/toggle-active" && method == "POST")
-                {
-                    var input = DeserializeBody(body);
-                    lock (DbLock)
-                    {
-                        var user = GetSessionUser(sessionId);
-                        if (user == null || Convert.ToString(user["role"]) != "admin_general")
-                        {
-                            WriteJson(stream, 403, new { message = "Exclusivo de Justino." }, null);
-                            return;
-                        }
-                        string targetId = GetStr(input, "userId");
-                        var target = FindUser(targetId);
-                        if (target == null || Convert.ToString(target["id"]) == Convert.ToString(user["id"]))
-                        {
-                            WriteJson(stream, 400, new { message = "No puede desactivar su propia cuenta administradora." }, null);
-                            return;
-                        }
-                        bool newState = !Convert.ToBoolean(target["isActive"]);
-                        target["isActive"] = newState;
-                        AppendAudit(Convert.ToString(user["fullName"]), "admin_general", newState ? "HABILITAR_USUARIO" : "DESHABILITAR_USUARIO", Convert.ToString(target["email"]), "Estado activo=" + newState);
-                        SaveDatabase();
-                        WriteJson(stream, 200, new { message = newState ? "Cuenta habilitada." : "Cuenta deshabilitada." }, null);
-                        return;
-                    }
-                }
-
+                // 12. Cambio de Rol Autorizado — EXCLUSIVO Director de Escuela (admin_general)
                 if (path == "/api/users/change-role" && method == "POST")
                 {
                     var input = DeserializeBody(body);
                     lock (DbLock)
                     {
                         var user = GetSessionUser(sessionId);
-                        if (user == null || Convert.ToString(user["role"]) != "admin_general")
+                        if (user == null) { WriteJson(stream, 401, new { message = "Sesión requerida." }, null); return; }
+
+                        string actorRole = Convert.ToString(user["role"]);
+                        string targetId = GetStr(input, "userId").Trim();
+                        string newRole = GetStr(input, "newRole").Trim().ToLowerInvariant();
+                        bool confirmPrivileged = input.ContainsKey("confirmPrivileged") && Convert.ToBoolean(input["confirmPrivileged"]);
+                        string justification = GetStr(input, "justification").Trim();
+
+                        // Bloquear auto-elevación o auto-modificación de rol para cualquier usuario (CP26)
+                        if (targetId == Convert.ToString(user["id"]))
                         {
-                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Administrador General puede cambiar roles de usuario." }, null);
+                            AppendAudit(Convert.ToString(user["fullName"]), actorRole, "INTENTO_AUTO_CAMBIO_ROL", Convert.ToString(user["email"]),
+                                "Intento bloqueado de modificar su propio rol hacia " + newRole, actorRole, newRole);
+                            SaveDatabase();
+                            WriteJson(stream, 403, new { message = "Política de seguridad: Ningún usuario puede modificar o elevar su propio rol." }, null);
                             return;
                         }
-                        string targetId = GetStr(input, "userId");
-                        string newRole = GetStr(input, "newRole").Trim();
+
+                        if (actorRole != "admin_general")
+                        {
+                            AppendAudit(Convert.ToString(user["fullName"]), actorRole, "ACCESO_DENEGADO_CAMBIO_ROL", targetId,
+                                "Usuario sin autoridad administrativa intentó cambiar rol a " + newRole, "", newRole);
+                            SaveDatabase();
+                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Director de Escuela (Administrador General) puede modificar roles." }, null);
+                            return;
+                        }
 
                         var target = FindUser(targetId);
                         if (target == null)
@@ -1300,48 +1677,270 @@ namespace Tidesk.LocalServer
                             return;
                         }
 
-                        if (Convert.ToString(target["id"]) == Convert.ToString(user["id"]) && newRole != "admin_general")
+                        if (!ValidRoles.Contains(newRole))
                         {
-                            WriteJson(stream, 400, new { message = "No puede quitarse a sí mismo el rol de Administrador General." }, null);
+                            WriteJson(stream, 400, new { message = "Rol no válido." }, null);
                             return;
                         }
 
                         string previousRole = Convert.ToString(target["role"]);
-                        string message = "";
-                        if (newRole == "admin_general")
+
+                        // CP20: Proteger al último Director de Escuela activo
+                        if (previousRole == "admin_general" && newRole != "admin_general" && CountActiveDirectors() <= 1)
                         {
-                            target["role"] = "admin_general";
-                            target["roleLabel"] = "Administrador General";
-                            target["permissions"] = new string[] { "*" };
-                            message = "Rol actualizado exitosamente a Administrador General.";
-                        }
-                        else if (newRole == "jefe_practicas")
-                        {
-                            target["role"] = "jefe_practicas";
-                            target["roleLabel"] = "Jefe de Prácticas (JP)";
-                            target["permissions"] = new string[] { "jp.view_assigned", "jp.register_progress", "jp.upload_evidence", "jp.finish_task" };
-                            message = "Rol actualizado exitosamente a Jefe de Prácticas (JP).";
-                        }
-                        else if (newRole == "solicitante")
-                        {
-                            target["role"] = "solicitante";
-                            target["roleLabel"] = "Solicitante Universitario";
-                            target["permissions"] = new string[0];
-                            message = "El usuario fue cambiado a Solicitante y removido del panel de personal técnico/administrativo.";
-                        }
-                        else
-                        {
-                            WriteJson(stream, 400, new { message = "Rol no válido. Elija: solicitante, jefe_practicas o admin_general." }, null);
+                            WriteJson(stream, 400, new { message = "Operación bloqueada: No se puede retirar al último Director de Escuela – Administrador General activo sin designar un reemplazo primero." }, null);
                             return;
                         }
 
-                        AppendAudit(Convert.ToString(user["fullName"]), "admin_general", "CAMBIO_ROL_USUARIO", Convert.ToString(target["email"]), "Cambio de rol: " + previousRole + " -> " + newRole);
+                        if ((newRole == "admin_general" || newRole == "decano") && !confirmPrivileged)
+                        {
+                            WriteJson(stream, 400, new { message = "La asignación del rol privilegiado (" + GetRoleLabel(newRole) + ") requiere confirmación explícita." }, null);
+                            return;
+                        }
+
+                        target["role"] = newRole;
+                        target["roleLabel"] = GetRoleLabel(newRole);
+                        target["department"] = GetRoleDepartment(newRole);
+                        target["permissions"] = GetRolePermissions(newRole);
+
+                        // Invalidar sesiones activas del usuario inmediatamente
+                        InvalidateUserSessions(targetId);
+
+                        int releasedCount = 0;
+                        if ((previousRole == "soporte" || previousRole == "admin_redes" || previousRole == "jefe_practicas") &&
+                            (newRole == "solicitante" || newRole == "decano" || newRole == "admin_general"))
+                        {
+                            releasedCount = ReleaseOrTransferOpenTickets(targetId, Convert.ToString(target["fullName"]), "", "", "",
+                                Convert.ToString(user["fullName"]), GetRoleLabel(actorRole), "Cambio de rol: " + GetRoleLabel(previousRole) + " -> " + GetRoleLabel(newRole));
+                        }
+
+                        string detail = "Cambio de rol: " + GetRoleLabel(previousRole) + " -> " + GetRoleLabel(newRole) +
+                            (releasedCount > 0 ? " | Incidencias abiertas liberadas para reasignación: " + releasedCount : "") +
+                            (string.IsNullOrEmpty(justification) ? "" : " | Sustento: " + justification);
+
+                        AppendAudit(Convert.ToString(user["fullName"]), actorRole, "CAMBIO_ROL_USUARIO", Convert.ToString(target["email"]), detail, previousRole, newRole);
                         SaveDatabase();
-                        WriteJson(stream, 200, new { message = message }, null);
+
+                        WriteJson(stream, 200, new
+                        {
+                            message = "Rol actualizado a " + GetRoleLabel(newRole) + "." + (releasedCount > 0 ? " Se liberaron " + releasedCount + " incidencia(s) abierta(s) a bandeja de Soporte." : ""),
+                            releasedTickets = releasedCount
+                        }, null);
                         return;
                     }
                 }
 
+                // 13. Habilitar / Deshabilitar Usuario — EXCLUSIVO Director de Escuela (admin_general)
+                if (path == "/api/users/toggle-active" && method == "POST")
+                {
+                    var input = DeserializeBody(body);
+                    lock (DbLock)
+                    {
+                        var user = GetSessionUser(sessionId);
+                        if (user == null) { WriteJson(stream, 401, new { message = "Sesión requerida." }, null); return; }
+                        string actorRole = Convert.ToString(user["role"]);
+                        if (actorRole != "admin_general")
+                        {
+                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Director de Escuela puede habilitar o deshabilitar usuarios." }, null);
+                            return;
+                        }
+
+                        string targetId = GetStr(input, "userId").Trim();
+                        var target = FindUser(targetId);
+                        if (target == null)
+                        {
+                            WriteJson(stream, 404, new { message = "Usuario no encontrado." }, null);
+                            return;
+                        }
+                        if (Convert.ToString(target["id"]) == Convert.ToString(user["id"]))
+                        {
+                            WriteJson(stream, 400, new { message = "No puede deshabilitar su propia cuenta de Director de Escuela." }, null);
+                            return;
+                        }
+
+                        bool currentState = Convert.ToBoolean(target["isActive"]);
+                        bool newState = !currentState;
+
+                        // CP20: Impedir deshabilitar al último Director activo
+                        if (!newState && Convert.ToString(target["role"]) == "admin_general" && CountActiveDirectors() <= 1)
+                        {
+                            WriteJson(stream, 400, new { message = "Operación bloqueada: No se puede deshabilitar al último Director de Escuela – Administrador General activo." }, null);
+                            return;
+                        }
+
+                        target["isActive"] = newState;
+
+                        int releasedCount = 0;
+                        if (!newState)
+                        {
+                            InvalidateUserSessions(targetId);
+                            releasedCount = ReleaseOrTransferOpenTickets(targetId, Convert.ToString(target["fullName"]), "", "", "",
+                                Convert.ToString(user["fullName"]), GetRoleLabel(actorRole), "Usuario deshabilitado por Dirección");
+                        }
+
+                        AppendAudit(
+                            Convert.ToString(user["fullName"]),
+                            actorRole,
+                            newState ? "HABILITAR_USUARIO" : "DESHABILITAR_USUARIO",
+                            Convert.ToString(target["email"]),
+                            (newState ? "Cuenta habilitada" : "Cuenta deshabilitada") + (releasedCount > 0 ? " | Incidencias abiertas liberadas: " + releasedCount : ""),
+                            currentState ? "Activo" : "Deshabilitado",
+                            newState ? "Activo" : "Deshabilitado"
+                        );
+                        SaveDatabase();
+                        WriteJson(stream, 200, new
+                        {
+                            message = (newState ? "Cuenta habilitada correctamente." : "Cuenta deshabilitada y sesiones revocadas.") + (releasedCount > 0 ? " Se liberaron " + releasedCount + " incidencia(s) abierta(s)." : ""),
+                            releasedTickets = releasedCount
+                        }, null);
+                        return;
+                    }
+                }
+
+                // 14. Sustitución Controlada del Responsable de Soporte Tecnológico (Sección 7.1 — CP04 y CP05)
+                if (path == "/api/users/substitute-support" && method == "POST")
+                {
+                    var input = DeserializeBody(body);
+                    lock (DbLock)
+                    {
+                        var user = GetSessionUser(sessionId);
+                        if (user == null) { WriteJson(stream, 401, new { message = "Sesión requerida." }, null); return; }
+                        string actorRole = Convert.ToString(user["role"]);
+                        if (actorRole != "admin_general")
+                        {
+                            AppendAudit(Convert.ToString(user["fullName"]), actorRole, "ACCESO_DENEGADO_SUSTITUCION", "Soporte", "Intento no autorizado de sustituir al Responsable de Soporte", "", "");
+                            SaveDatabase();
+                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Director de Escuela puede sustituir al Responsable de Soporte Tecnológico." }, null);
+                            return;
+                        }
+
+                        string outgoingId = GetStr(input, "outgoingUserId").Trim();
+                        string incomingEmail = GetStr(input, "incomingEmail").ToLowerInvariant().Trim();
+                        string transferMode = GetStr(input, "transferMode").ToLowerInvariant().Trim(); // "transfer" | "queue"
+                        if (string.IsNullOrEmpty(transferMode)) transferMode = "transfer";
+                        string outgoingAction = GetStr(input, "outgoingAction").ToLowerInvariant().Trim(); // "solicitante" | "disable"
+                        if (string.IsNullOrEmpty(outgoingAction)) outgoingAction = "solicitante";
+                        string reason = GetStr(input, "reason").Trim();
+                        if (string.IsNullOrEmpty(reason)) reason = "Sustitución operativa autorizada por Dirección de Escuela";
+
+                        var outgoingUser = FindUser(outgoingId);
+                        if (outgoingUser == null || Convert.ToString(outgoingUser["role"]) != "soporte")
+                        {
+                            WriteJson(stream, 400, new { message = "Seleccione un Responsable de Soporte Tecnológico vigente válido para sustituir." }, null);
+                            return;
+                        }
+
+                        if (string.IsNullOrEmpty(incomingEmail) || !incomingEmail.EndsWith("@" + _googleAllowedDomain, StringComparison.OrdinalIgnoreCase))
+                        {
+                            WriteJson(stream, 400, new { message = "Debe ingresar un correo institucional válido (@" + _googleAllowedDomain + ") para el nuevo Responsable de Soporte." }, null);
+                            return;
+                        }
+
+                        if (Convert.ToString(outgoingUser["email"]).Equals(incomingEmail, StringComparison.OrdinalIgnoreCase))
+                        {
+                            WriteJson(stream, 400, new { message = "El nuevo responsable debe ser distinto al responsable saliente." }, null);
+                            return;
+                        }
+
+                        var users = ToDictList(_db["users"]);
+                        var incomingUser = users.FirstOrDefault(u => Convert.ToString(u["email"]).Equals(incomingEmail, StringComparison.OrdinalIgnoreCase));
+
+                        if (incomingUser != null)
+                        {
+                            if (Convert.ToString(incomingUser["id"]) == Convert.ToString(user["id"]))
+                            {
+                                WriteJson(stream, 403, new { message = "El Director de Escuela no puede auto-asignarse el rol operativo de Soporte mediante sustitución." }, null);
+                                return;
+                            }
+                            if (Convert.ToString(incomingUser["role"]) == "admin_general" && CountActiveDirectors() <= 1)
+                            {
+                                WriteJson(stream, 400, new { message = "No se puede reasignar al único Director de Escuela activo como Responsable de Soporte." }, null);
+                                return;
+                            }
+                        }
+                        else
+                        {
+                            // Pre-registrar automáticamente el nuevo responsable de soporte
+                            incomingUser = new Dictionary<string, object>();
+                            incomingUser["id"] = "u-sop-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+                            incomingUser["fullName"] = incomingEmail.Split('@')[0].ToUpperInvariant();
+                            incomingUser["email"] = incomingEmail;
+                            incomingUser["passwordHash"] = "";
+                            incomingUser["role"] = "soporte";
+                            incomingUser["roleLabel"] = GetRoleLabel("soporte");
+                            incomingUser["department"] = GetRoleDepartment("soporte");
+                            incomingUser["campus"] = "Universidad Nacional de Cañete";
+                            incomingUser["phone"] = "";
+                            incomingUser["emailConfirmed"] = true;
+                            incomingUser["isActive"] = true;
+                            incomingUser["failedAttempts"] = 0;
+                            incomingUser["permissions"] = GetRolePermissions("soporte");
+                            incomingUser["createdAt"] = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
+                            incomingUser["google_sub"] = null;
+                            incomingUser["auth_provider"] = "google";
+                            incomingUser["email_verified"] = true;
+                            incomingUser["profile_picture"] = "";
+                            incomingUser["last_login_at"] = null;
+                            users.Add(incomingUser);
+                            _db["users"] = users;
+                        }
+
+                        // 1. Retirar permisos operativos del saliente SIN eliminar al usuario
+                        string outgoingName = Convert.ToString(outgoingUser["fullName"]);
+                        string outgoingEmail = Convert.ToString(outgoingUser["email"]);
+                        outgoingUser["role"] = "solicitante";
+                        outgoingUser["roleLabel"] = GetRoleLabel("solicitante");
+                        outgoingUser["department"] = GetRoleDepartment("solicitante");
+                        outgoingUser["permissions"] = GetRolePermissions("solicitante");
+                        if (outgoingAction == "disable") outgoingUser["isActive"] = false;
+
+                        // 2. Invalidar inmediatamente todas las sesiones activas del saliente (CP05)
+                        InvalidateUserSessions(outgoingId);
+
+                        // 3. Otorgar rol de soporte al entrante
+                        string incomingPrevRole = Convert.ToString(incomingUser["role"]);
+                        incomingUser["role"] = "soporte";
+                        incomingUser["roleLabel"] = GetRoleLabel("soporte");
+                        incomingUser["department"] = GetRoleDepartment("soporte");
+                        incomingUser["permissions"] = GetRolePermissions("soporte");
+                        incomingUser["isActive"] = true;
+
+                        string incomingId = Convert.ToString(incomingUser["id"]);
+                        string incomingName = Convert.ToString(incomingUser["fullName"]);
+
+                        // 4. Transferir o liberar SOLO las incidencias abiertas bajo responsabilidad directa del saliente
+                        // (Las incidencias asignadas a JP o Redes y las incidencias cerradas se conservan intactas)
+                        int handledCount = (transferMode == "transfer")
+                            ? ReleaseOrTransferOpenTickets(outgoingId, outgoingName, incomingId, incomingName, "soporte", Convert.ToString(user["fullName"]), GetRoleLabel(actorRole), reason)
+                            : ReleaseOrTransferOpenTickets(outgoingId, outgoingName, "", "", "", Convert.ToString(user["fullName"]), GetRoleLabel(actorRole), reason);
+
+                        // 5. Registrar en bitácora de auditoría
+                        string auditDetail = "Sustitución de Responsable de Soporte: " + outgoingName + " (" + outgoingEmail + ") -> " + incomingName + " (" + incomingEmail + "). " +
+                            "Incidencias directas abiertas " + (transferMode == "transfer" ? "transferidas: " : "liberadas para reasignación: ") + handledCount + ". Motivo: " + reason;
+
+                        AppendAudit(
+                            Convert.ToString(user["fullName"]),
+                            actorRole,
+                            "SUSTITUCION_RESPONSABLE_SOPORTE",
+                            outgoingEmail + " -> " + incomingEmail,
+                            auditDetail,
+                            outgoingEmail + " (soporte)",
+                            incomingEmail + " (soporte)"
+                        );
+                        SaveDatabase();
+
+                        WriteJson(stream, 200, new
+                        {
+                            message = "Sustitución ejecutada con continuidad operativa. " + incomingName + " es el nuevo Responsable de Soporte. Sesiones del responsable anterior revocadas. Incidencias abiertas procesadas: " + handledCount + ".",
+                            transferredTickets = handledCount,
+                            outgoingUser = SanitizeUser(outgoingUser),
+                            incomingUser = SanitizeUser(incomingUser)
+                        }, null);
+                        return;
+                    }
+                }
+
+                // 15. Actualización de perfil de contacto (NO permitido para Decano; nunca permite alterar rol)
                 if (path == "/api/users/update-profile" && method == "POST")
                 {
                     var input = DeserializeBody(body);
@@ -1350,63 +1949,152 @@ namespace Tidesk.LocalServer
                         var user = GetSessionUser(sessionId);
                         if (user == null) { WriteJson(stream, 401, new { message = "Sesión requerida." }, null); return; }
 
-                        string phone = GetStr(input, "phone").Trim();
-                        string dept = GetStr(input, "department").Trim();
-                        string campus = GetStr(input, "campus").Trim();
+                        string role = Convert.ToString(user["role"]);
+                        if (role == "decano")
+                        {
+                            WriteJson(stream, 403, new { message = "Acceso denegado: El rol Decano tiene perfil de solo lectura." }, null);
+                            return;
+                        }
 
-                        if (!string.IsNullOrEmpty(dept)) user["department"] = dept;
-                        if (!string.IsNullOrEmpty(campus)) user["campus"] = campus;
+                        // Rechazar intentos de enviar role/permissions en el payload del perfil (CP26)
+                        if (input.ContainsKey("role") || input.ContainsKey("permissions") || input.ContainsKey("isActive"))
+                        {
+                            AppendAudit(Convert.ToString(user["fullName"]), role, "INTENTO_ELEVACION_PERFIL", Convert.ToString(user["email"]),
+                                "Intento de alterar campos restringidos (role/permissions/isActive) desde actualización de perfil", role, GetStr(input, "role"));
+                            SaveDatabase();
+                            WriteJson(stream, 403, new { message = "Operación rechazada: No está permitido modificar roles ni permisos desde el perfil." }, null);
+                            return;
+                        }
+
+                        string oldPhone = GetStr(user, "phone");
+                        string phone = GetStr(input, "phone").Trim();
                         user["phone"] = phone;
 
-                        AppendAudit(Convert.ToString(user["fullName"]), Convert.ToString(user["role"]), "ACTUALIZAR_PERFIL", Convert.ToString(user["email"]), "Usuario actualizó datos de contacto/dependencia");
+                        AppendAudit(Convert.ToString(user["fullName"]), role, "ACTUALIZAR_PERFIL", Convert.ToString(user["email"]),
+                            "Actualización de teléfono de contacto", oldPhone, phone);
                         SaveDatabase();
 
-                        WriteJson(stream, 200, new { message = "Perfil institucional actualizado correctamente.", user = user }, null);
+                        WriteJson(stream, 200, new { message = "Datos de contacto actualizados correctamente.", user = SanitizeUser(user) }, null);
                         return;
                     }
                 }
 
-                if (path == "/api/audit/clear" && method == "POST")
+                // 16. Exportación autorizada de reportes filtrados — EXCLUSIVO Director y Soporte (NO Decano)
+                if (path == "/api/reports/export" && (method == "POST" || method == "GET"))
+                {
+                    lock (DbLock)
+                    {
+                        var user = GetSessionUser(sessionId);
+                        if (user == null) { WriteJson(stream, 401, new { message = "Sesión requerida." }, null); return; }
+
+                        string role = Convert.ToString(user["role"]);
+                        if (role != "admin_general" && role != "soporte")
+                        {
+                            AppendAudit(Convert.ToString(user["fullName"]), role, "ACCESO_DENEGADO_EXPORT_REPORTE", "Reportes",
+                                "Rol sin autorización para exportar reportes", "", "");
+                            SaveDatabase();
+                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Director de Escuela y el Responsable de Soporte Tecnológico pueden exportar reportes." }, null);
+                            return;
+                        }
+
+                        var filters = method == "POST" ? DeserializeBody(body) : new Dictionary<string, object>();
+                        if (method == "GET")
+                        {
+                            foreach (var kv in ParseQueryString(queryString)) filters[kv.Key] = kv.Value;
+                        }
+
+                        var allTickets = ToDictList(_db["tickets"]);
+                        var filtered = FilterTicketsForReport(allTickets, filters);
+
+                        AppendAudit(Convert.ToString(user["fullName"]), role, "EXPORTACION_REPORTE_EXCEL", "Reporte (" + filtered.Count + " registros)",
+                            "Exportación filtrada de incidencias autorizadas", "", "Registros: " + filtered.Count);
+                        SaveDatabase();
+
+                        WriteJson(stream, 200, new
+                        {
+                            totalAll = allTickets.Count,
+                            totalExported = filtered.Count,
+                            tickets = filtered
+                        }, null);
+                        return;
+                    }
+                }
+
+                // 17. Exportación autorizada de auditoría — EXCLUSIVO Director de Escuela (admin_general)
+                if (path == "/api/audit/export" && (method == "GET" || method == "POST"))
+                {
+                    lock (DbLock)
+                    {
+                        var user = GetSessionUser(sessionId);
+                        if (user == null) { WriteJson(stream, 401, new { message = "Sesión requerida." }, null); return; }
+
+                        string role = Convert.ToString(user["role"]);
+                        if (role != "admin_general")
+                        {
+                            AppendAudit(Convert.ToString(user["fullName"]), role, "ACCESO_DENEGADO_EXPORT_AUDITORIA", "Bitácora",
+                                "Solo el Director de Escuela puede exportar la bitácora de auditoría", "", "");
+                            SaveDatabase();
+                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Director de Escuela (Administrador General) puede exportar la bitácora de auditoría." }, null);
+                            return;
+                        }
+
+                        var logs = ToDictList(_db["auditLogs"]);
+                        AppendAudit(Convert.ToString(user["fullName"]), role, "EXPORTACION_AUDITORIA_EXCEL", "Bitácora (" + logs.Count + " registros)",
+                            "Exportación oficial de bitácora institucional", "", "");
+                        SaveDatabase();
+
+                        WriteJson(stream, 200, new { total = logs.Count, auditLogs = logs }, null);
+                        return;
+                    }
+                }
+
+                // 18. Inmutabilidad absoluta de la auditoría — PROHIBIDO ELIMINAR PARA TODOS (Sección 11 y CP24)
+                if (path == "/api/audit/clear" || (path.StartsWith("/api/audit", StringComparison.OrdinalIgnoreCase) && method == "DELETE"))
+                {
+                    lock (DbLock)
+                    {
+                        var user = GetSessionUser(sessionId);
+                        string actorName = user != null ? Convert.ToString(user["fullName"]) : "Anónimo";
+                        string actorRole = user != null ? Convert.ToString(user["role"]) : "anonimo";
+                        AppendAudit(actorName, actorRole, "INTENTO_ELIMINAR_AUDITORIA", "Bitácora Institucional",
+                            "Operación bloqueada: La bitácora de auditoría es inmutable y no puede ser eliminada ni vaciada.", "", "");
+                        SaveDatabase();
+                    }
+                    WriteJson(stream, 403, new { message = "Operación prohibida (403 Forbidden): Por política de auditoría informática, los registros históricos son inmutables y no pueden ser eliminados." }, null);
+                    return;
+                }
+
+                // 19. Conexión administrativa PostgreSQL 18 (EXCLUSIVO Director de Escuela)
+                if (path == "/api/db/connect-pg18" && method == "POST")
                 {
                     lock (DbLock)
                     {
                         var user = GetSessionUser(sessionId);
                         if (user == null || Convert.ToString(user["role"]) != "admin_general")
                         {
-                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Administrador General puede limpiar la bitácora." }, null);
+                            WriteJson(stream, 403, new { message = "Acceso denegado: Solo el Director de Escuela puede configurar la conexión de base de datos." }, null);
                             return;
                         }
 
-                        _db["auditLogs"] = new List<Dictionary<string, object>>();
-                        AppendAudit(Convert.ToString(user["fullName"]), "admin_general", "LIMPIEZA_BITACORA", "Bitácora Institucional", "Vaciado y reinicio de registros de auditoría por el Administrador General");
-                        SaveDatabase();
-                        WriteJson(stream, 200, new { message = "Bitácora de auditoría limpiada correctamente." }, null);
+                        var input = DeserializeBody(body);
+                        string pgUser = GetStr(input, "pgUser");
+                        if (string.IsNullOrEmpty(pgUser)) pgUser = "postgres";
+                        string pgPass = GetStr(input, "pgPassword");
+
+                        bool ok = TryConnectAndInitializePostgres(pgUser, pgPass);
+                        if (ok)
+                        {
+                            AppendAudit(Convert.ToString(user["fullName"]), "admin_general", "CONEXION_POSTGRESQL_18", "tidesk_undc@127.0.0.1:5432",
+                                "Esquema y migraciones PostgreSQL 18 sincronizados", "", "conectado");
+                            SaveDatabase();
+                            WriteJson(stream, 200, new { connected = true, message = _pgStatusMessage }, null);
+                        }
+                        else
+                        {
+                            WriteJson(stream, 400, new { connected = false, message = _pgStatusMessage }, null);
+                        }
                         return;
                     }
-                }
-
-                if (path == "/api/db/connect-pg18" && method == "POST")
-                {
-                    var input = DeserializeBody(body);
-                    string pgUser = GetStr(input, "pgUser");
-                    if (string.IsNullOrEmpty(pgUser)) pgUser = "postgres";
-                    string pgPass = GetStr(input, "pgPassword");
-
-                    bool ok = TryConnectAndInitializePostgres(pgUser, pgPass);
-                    if (ok)
-                    {
-                        lock (DbLock)
-                        {
-                            AppendAudit("Justino Ramos", "admin_general", "CONEXION_POSTGRESQL_18", "tidesk_undc@127.0.0.1:5432", "Esquema 01_schema_postgresql18.sql y semilla 02_seed_institutional_undc.sql sincronizados");
-                            SaveDatabase();
-                        }
-                        WriteJson(stream, 200, new { connected = true, message = _pgStatusMessage }, null);
-                    }
-                    else
-                    {
-                        WriteJson(stream, 400, new { connected = false, message = _pgStatusMessage }, null);
-                    }
-                    return;
                 }
 
                 WriteJson(stream, 404, new { message = "Endpoint no encontrado: " + path }, null);
@@ -1434,7 +2122,13 @@ namespace Tidesk.LocalServer
         {
             if (string.IsNullOrEmpty(sessionId) || !Sessions.ContainsKey(sessionId)) return null;
             string uid = Sessions[sessionId];
-            return FindUser(uid);
+            var u = FindUser(uid);
+            if (u == null || !Convert.ToBoolean(u["isActive"]))
+            {
+                Sessions.Remove(sessionId);
+                return null;
+            }
+            return u;
         }
 
         private static Dictionary<string, object> FindUser(string userId)
@@ -1460,7 +2154,7 @@ namespace Tidesk.LocalServer
             ticket["history"] = hist;
         }
 
-        private static void AppendAudit(string userName, string userRole, string action, string record, string detail)
+        private static void AppendAudit(string userName, string userRole, string action, string record, string detail, string previousValue, string newValue)
         {
             var logs = ToDictList(_db["auditLogs"]);
             int nextId = logs.Count + 1;
@@ -1476,6 +2170,8 @@ namespace Tidesk.LocalServer
             entry["action"] = action;
             entry["affectedRecord"] = record;
             entry["detail"] = detail;
+            entry["previousValue"] = previousValue ?? "";
+            entry["newValue"] = newValue ?? "";
             entry["entryHash"] = hash;
 
             logs.Insert(0, entry);
@@ -1604,7 +2300,7 @@ namespace Tidesk.LocalServer
             var req = (HttpWebRequest)WebRequest.Create(url);
             req.Method = "GET";
             req.Timeout = timeoutMs;
-            req.UserAgent = "TIDESK-UNDC/1.0";
+            req.UserAgent = "TIDESK-UNDC/2.0";
             using (var resp = req.GetResponse())
             using (var reader = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
             {
@@ -1619,7 +2315,7 @@ namespace Tidesk.LocalServer
             req.Method = "POST";
             req.ContentType = contentType;
             req.Timeout = timeoutMs;
-            req.UserAgent = "TIDESK-UNDC/1.0";
+            req.UserAgent = "TIDESK-UNDC/2.0";
             byte[] bytes = Encoding.UTF8.GetBytes(postData);
             req.ContentLength = bytes.Length;
             using (var os = req.GetRequestStream())
@@ -1641,7 +2337,7 @@ namespace Tidesk.LocalServer
 
             if (string.IsNullOrEmpty(email) || !email.EndsWith("@" + _googleAllowedDomain, StringComparison.OrdinalIgnoreCase))
             {
-                errorMessage = "Acceso restringido. Debe iniciar sesión utilizando su correo institucional de la Universidad Nacional de Cañete (@undc.edu.pe).";
+                errorMessage = "Acceso restringido. Debe iniciar sesión utilizando su correo institucional de la Universidad Nacional de Cañete (@" + _googleAllowedDomain + ").";
                 errorCode = 403;
                 return null;
             }
@@ -1649,7 +2345,7 @@ namespace Tidesk.LocalServer
             lock (DbLock)
             {
                 var users = ToDictList(_db["users"]);
-                var user = users.FirstOrDefault(u => 
+                var user = users.FirstOrDefault(u =>
                     (!string.IsNullOrEmpty(googleSub) && GetStr(u, "google_sub") == googleSub) ||
                     Convert.ToString(u["email"]).Equals(email, StringComparison.OrdinalIgnoreCase)
                 );
@@ -1662,11 +2358,11 @@ namespace Tidesk.LocalServer
                     user["id"] = "u-sol-" + Guid.NewGuid().ToString("N").Substring(0, 8);
                     user["fullName"] = string.IsNullOrEmpty(fullName) ? email.Split('@')[0] : fullName;
                     user["email"] = email;
-                    user["passwordHash"] = ""; // No se generan contraseñas ficticias para usuarios Google
+                    user["passwordHash"] = "";
                     user["role"] = "solicitante";
-                    user["roleLabel"] = "Solicitante Universitario";
-                    user["department"] = "Comunidad Universitaria UNDC";
-                    user["campus"] = "Local Académico San Luis";
+                    user["roleLabel"] = GetRoleLabel("solicitante");
+                    user["department"] = GetRoleDepartment("solicitante");
+                    user["campus"] = "Universidad Nacional de Cañete";
                     user["phone"] = "";
                     user["google_sub"] = googleSub ?? "";
                     user["auth_provider"] = "google";
@@ -1674,22 +2370,22 @@ namespace Tidesk.LocalServer
                     user["profile_picture"] = picture ?? "";
                     user["isActive"] = true;
                     user["failedAttempts"] = 0;
-                    user["permissions"] = new string[0];
+                    user["permissions"] = GetRolePermissions("solicitante");
                     user["createdAt"] = now;
                     user["last_login_at"] = now;
 
                     users.Add(user);
                     _db["users"] = users;
                     auditAction = "REGISTRO_AUTOMATICO_GOOGLE";
-                    AppendAudit(Convert.ToString(user["fullName"]), "solicitante", "REGISTRO_AUTOMATICO_GOOGLE", email, "Registro y aprovisionamiento automático mediante Google Workspace UNDC");
+                    AppendAudit(Convert.ToString(user["fullName"]), "solicitante", "REGISTRO_AUTOMATICO_GOOGLE", email, "Aprovisionamiento automático mediante Google Workspace UNDC", "", "solicitante");
                 }
                 else
                 {
                     if (!Convert.ToBoolean(user["isActive"]))
                     {
                         auditAction = "USUARIO_DESHABILITADO_GOOGLE";
-                        AppendAudit(Convert.ToString(user["fullName"]), Convert.ToString(user["role"]), "USUARIO_DESHABILITADO_GOOGLE", email, "Intento de inicio de sesión con cuenta deshabilitada por administración");
-                        errorMessage = "Su cuenta institucional se encuentra deshabilitada por Administración. Comuníquese con la Oficina de Tecnologías de la Información (OTI).";
+                        AppendAudit(Convert.ToString(user["fullName"]), Convert.ToString(user["role"]), "USUARIO_DESHABILITADO_GOOGLE", email, "Intento de inicio de sesión con cuenta deshabilitada", "", "");
+                        errorMessage = "Su cuenta institucional se encuentra deshabilitada por Administración. Comuníquese con la Dirección de Escuela.";
                         errorCode = 403;
                         return null;
                     }
@@ -1699,48 +2395,48 @@ namespace Tidesk.LocalServer
                     user["auth_provider"] = "google";
                     user["email_verified"] = true;
                     if (!string.IsNullOrEmpty(picture)) user["profile_picture"] = picture;
-                    
-                    // Si Google entrega el nombre real del usuario institucional, actualizarlo siempre
+
+                    string roleStr = Convert.ToString(user["role"]);
+                    user["roleLabel"] = GetRoleLabel(roleStr);
+                    user["permissions"] = GetRolePermissions(roleStr);
+
+                    // Actualizar nombre oficial desde Google Workspace y sincronizar tickets relacionados
                     if (!string.IsNullOrEmpty(fullName))
                     {
-                        string oldName = Convert.ToString(user["fullName"]);
                         user["fullName"] = fullName;
-
-                        // Si el usuario tenía asignaciones o solicitudes registradas con su nombre temporal/antiguo, sincronizarlas
                         string userIdStr = Convert.ToString(user["id"]);
                         var tickets = ToDictList(_db["tickets"]);
-                        bool modifiedTickets = false;
                         foreach (var tk in tickets)
                         {
                             if (Convert.ToString(tk["requesterId"]) == userIdStr && Convert.ToString(tk["requesterName"]) != fullName)
                             {
                                 tk["requesterName"] = fullName;
-                                modifiedTickets = true;
                             }
                             if (Convert.ToString(tk["assignedJpId"]) == userIdStr)
                             {
-                                string roleStr = Convert.ToString(user["role"]);
-                                string label = roleStr == "admin_general" ? fullName + " (Administrador General)" : fullName;
+                                string label = roleStr == "soporte"
+                                    ? fullName + " (Soporte Tecnológico)"
+                                    : (roleStr == "admin_redes" ? fullName + " (Admin. Redes)" : fullName);
                                 if (Convert.ToString(tk["assignedJpName"]) != label)
                                 {
                                     tk["assignedJpName"] = label;
-                                    modifiedTickets = true;
                                 }
                             }
                         }
                     }
+
                     user["last_login_at"] = now;
                     user["failedAttempts"] = 0;
 
                     if (!isLinked)
                     {
                         auditAction = "VINCULACION_CUENTA_GOOGLE";
-                        AppendAudit(Convert.ToString(user["fullName"]), Convert.ToString(user["role"]), "VINCULACION_CUENTA_GOOGLE", email, "Vinculación segura de cuenta institucional existente con identidad Google Workspace");
+                        AppendAudit(Convert.ToString(user["fullName"]), roleStr, "VINCULACION_CUENTA_GOOGLE", email, "Vinculación de cuenta institucional con Google Workspace UNDC", "", roleStr);
                     }
                     else
                     {
                         auditAction = "LOGIN_GOOGLE_EXITOSO";
-                        AppendAudit(Convert.ToString(user["fullName"]), Convert.ToString(user["role"]), "LOGIN_GOOGLE_EXITOSO", email, "Autenticación federada exitosa mediante Google Workspace UNDC");
+                        AppendAudit(Convert.ToString(user["fullName"]), roleStr, "LOGIN_GOOGLE_EXITOSO", email, "Autenticación federada exitosa mediante Google Workspace UNDC", "", "");
                     }
                 }
 

@@ -631,6 +631,7 @@
           <button type="button" class="hamburger-btn" onclick="toggleMobileSidebar(true)" aria-label="Abrir menú de navegación">☰</button>
           <span class="uni-pill">UNDC</span>
           <h1 class="module-heading" id="app-module-title">Dashboard</h1>
+          <span id="readonly-mode-badge" class="hidden" style="background:#FEF3C7; color:#92400E; border:1px solid #F59E0B; font-size:11px; font-weight:800; padding:3px 10px; border-radius:99px; white-space:nowrap;">👁️ Modo de consulta · Solo lectura</span>
         </div>
         <div class="topbar-right">
           <div class="topbar-clock" id="topbar-live-clock" title="Hora Oficial Peruana (America/Lima)">--:--:--</div>
@@ -654,8 +655,10 @@
       dbConnected: false,
       dbStatus: '',
       tickets: [],
+      myRequests: [],
       catalogs: {},
       users: [],
+      roles: [],
       auditLogs: [],
       activeTab: 'dashboard',
       selectedTicketId: null,
@@ -663,7 +666,10 @@
       reportFilterLocationType: 'TODOS',
       reportFilterLocationSpecific: 'TODOS',
       reportFilterCategory: 'TODOS',
-      reportSearchQuery: ''
+      reportFilterAssignee: 'TODOS',
+      reportSearchQuery: '',
+      auditSearchQuery: '',
+      auditFilterType: 'TODOS'
     };
 
     // ==========================================
@@ -822,10 +828,65 @@
       STATE.dbConnected = data.dbConnected;
       STATE.dbStatus = data.dbStatus;
       STATE.tickets = data.tickets || [];
+      STATE.myRequests = data.myRequests || [];
       STATE.catalogs = data.catalogs || {};
       STATE.users = data.users || [];
+      STATE.roles = data.roles || [];
       STATE.auditLogs = data.auditLogs || [];
       renderApp();
+    }
+
+    function getRoleDisplayName(role) {
+      if (role === 'decano') return 'Decano';
+      if (role === 'admin_general') return 'Director de Escuela – Administrador General';
+      if (role === 'soporte') return 'Responsable de Soporte Tecnológico';
+      if (role === 'admin_redes') return 'Administrador de Redes';
+      if (role === 'jefe_practicas') return 'Jefe de Prácticas (JP)';
+      return 'Solicitante Universitario';
+    }
+
+    function getFilteredTickets(source) {
+      return (source || []).filter(t => {
+        if (STATE.reportFilterStatus === 'RESUELTOS' && t.statusCode !== 'CERRADO') return false;
+        if (STATE.reportFilterStatus === 'ACTIVOS' && (t.statusCode === 'CERRADO' || t.statusCode === 'INVALIDADO')) return false;
+        if (STATE.reportFilterStatus === 'INVALIDADOS' && t.statusCode !== 'INVALIDADO') return false;
+        if (STATE.reportFilterStatus === 'PENDIENTE' && t.statusCode !== 'PENDIENTE') return false;
+        if (STATE.reportFilterStatus === 'DERIVADO_JP' && t.statusCode !== 'ASIGNADO') return false;
+        if (STATE.reportFilterStatus === 'DERIVADO_REDES' && t.statusCode !== 'DERIVADO_REDES') return false;
+
+        const loc = (t.location || '').toLowerCase();
+        if (STATE.reportFilterLocationType && STATE.reportFilterLocationType !== 'TODOS') {
+          if (STATE.reportFilterLocationType === 'Laboratorio' && !loc.includes('laboratorio') && !loc.includes('lab')) return false;
+          if (STATE.reportFilterLocationType === 'Aula' && !loc.includes('aula') && !loc.includes('salón') && !loc.includes('salon')) return false;
+          if (STATE.reportFilterLocationType === 'Oficina' && !loc.includes('oficina') && !loc.includes('posgrado') && !loc.includes('departamento') && !loc.includes('facultad') && !loc.includes('escuela') && !loc.includes('investigación')) return false;
+        }
+
+        if (STATE.reportFilterLocationSpecific && STATE.reportFilterLocationSpecific !== 'TODOS') {
+          const spec = STATE.reportFilterLocationSpecific.toLowerCase();
+          if (!loc.includes(spec)) return false;
+        }
+
+        if (STATE.reportFilterCategory && STATE.reportFilterCategory !== 'TODOS') {
+          if ((t.category || '') !== STATE.reportFilterCategory) return false;
+        }
+
+        if (STATE.reportFilterAssignee && STATE.reportFilterAssignee !== 'TODOS') {
+          if (String(t.assignedJpId || '') !== String(STATE.reportFilterAssignee)) return false;
+        }
+
+        if (STATE.reportSearchQuery) {
+          const q = STATE.reportSearchQuery.toLowerCase();
+          const match = (t.code || '').toLowerCase().includes(q) ||
+                        (t.title || '').toLowerCase().includes(q) ||
+                        (t.requesterName || '').toLowerCase().includes(q) ||
+                        (t.location || '').toLowerCase().includes(q) ||
+                        (t.category || '').toLowerCase().includes(q) ||
+                        (t.subcategory || '').toLowerCase().includes(q) ||
+                        (t.assignedJpName || '').toLowerCase().includes(q);
+          if (!match) return false;
+        }
+        return true;
+      });
     }
 
     async function handleLogout() {
@@ -940,6 +1001,12 @@
       }
       document.getElementById('db-badge-foot').textContent = '● ' + (STATE.dbConnected ? 'PostgreSQL 18 Activo' : 'BD Relacional Activa');
 
+      const roBadge = document.getElementById('readonly-mode-badge');
+      if (roBadge) {
+        if (u.role === 'decano') roBadge.classList.remove('hidden');
+        else roBadge.classList.add('hidden');
+      }
+
       const nav = document.getElementById('sidebar-nav-container');
       if (u.role === 'solicitante') {
         if (!['sol-nuevo', 'sol-lista', 'detalle', 'perfil'].includes(STATE.activeTab)) {
@@ -948,42 +1015,88 @@
         document.getElementById('app-role-subtitle').textContent = 'Panel de Solicitantes';
         nav.innerHTML = `
           <div class="menu-section">Mis Solicitudes</div>
-          <button class="menu-btn ${STATE.activeTab === 'sol-nuevo' ? 'active' : ''}" onclick="setTab('sol-nuevo')">▣ &nbsp;Registrar Solicitud</button>
-          <button class="menu-btn ${STATE.activeTab === 'sol-lista' || STATE.activeTab === 'detalle' ? 'active' : ''}" onclick="setTab('sol-lista')">▤ &nbsp;Mis Solicitudes (${STATE.tickets.length})</button>
+          <button class="menu-btn ${STATE.activeTab === 'sol-nuevo' ? 'active' : ''}" onclick="setTab('sol-nuevo')">▣ &nbsp;Registrar solicitud</button>
+          <button class="menu-btn ${STATE.activeTab === 'sol-lista' || STATE.activeTab === 'detalle' ? 'active' : ''}" onclick="setTab('sol-lista')">▤ &nbsp;Mis solicitudes (${STATE.tickets.length})</button>
           <div class="menu-divider"></div>
           <div class="menu-section">Cuenta Institucional</div>
-          <button class="menu-btn ${STATE.activeTab === 'perfil' ? 'active' : ''}" onclick="setTab('perfil')">▩ &nbsp;Mi Perfil</button>
+          <button class="menu-btn ${STATE.activeTab === 'perfil' ? 'active' : ''}" onclick="setTab('perfil')">▩ &nbsp;Mi perfil</button>
         `;
       } else if (u.role === 'jefe_practicas') {
-        if (['sol-nuevo', 'sol-lista'].includes(STATE.activeTab)) {
+        if (!['dashboard', 'solicitudes', 'detalle', 'perfil', 'sol-nuevo', 'sol-lista'].includes(STATE.activeTab)) {
           STATE.activeTab = 'dashboard';
         }
-        document.getElementById('app-role-subtitle').textContent = 'Panel Jefe de Prácticas';
+        document.getElementById('app-role-subtitle').textContent = 'Jefe de Prácticas (JP)';
         nav.innerHTML = `
-          <div class="menu-section">Operación de Soporte</div>
-          <button class="menu-btn ${STATE.activeTab === 'dashboard' ? 'active' : ''}" onclick="setTab('dashboard')">▣ &nbsp;Dashboard de Mis Tareas</button>
-          <button class="menu-btn ${STATE.activeTab === 'solicitudes' || STATE.activeTab === 'detalle' ? 'active' : ''}" onclick="setTab('solicitudes')">▤ &nbsp;Mis Tareas Asignadas (${STATE.tickets.length})</button>
+          <div class="menu-section">Atención Técnica</div>
+          <button class="menu-btn ${STATE.activeTab === 'dashboard' ? 'active' : ''}" onclick="setTab('dashboard')">▣ &nbsp;Dashboard</button>
+          <button class="menu-btn ${STATE.activeTab === 'solicitudes' || STATE.activeTab === 'detalle' ? 'active' : ''}" onclick="setTab('solicitudes')">▤ &nbsp;Mis tareas asignadas (${STATE.tickets.length})</button>
           <div class="menu-divider"></div>
           <div class="menu-section">Cuenta Institucional</div>
-          <button class="menu-btn ${STATE.activeTab === 'perfil' ? 'active' : ''}" onclick="setTab('perfil')">▩ &nbsp;Mi Perfil</button>
+          <button class="menu-btn ${STATE.activeTab === 'perfil' ? 'active' : ''}" onclick="setTab('perfil')">▩ &nbsp;Mi perfil</button>
+        `;
+      } else if (u.role === 'admin_redes') {
+        if (!['dashboard', 'solicitudes', 'detalle', 'perfil', 'sol-nuevo', 'sol-lista'].includes(STATE.activeTab)) {
+          STATE.activeTab = 'dashboard';
+        }
+        document.getElementById('app-role-subtitle').textContent = 'Administrador de Redes';
+        nav.innerHTML = `
+          <div class="menu-section">Redes y Conectividad</div>
+          <button class="menu-btn ${STATE.activeTab === 'dashboard' ? 'active' : ''}" onclick="setTab('dashboard')">▣ &nbsp;Dashboard</button>
+          <button class="menu-btn ${STATE.activeTab === 'solicitudes' || STATE.activeTab === 'detalle' ? 'active' : ''}" onclick="setTab('solicitudes')">▤ &nbsp;Mis tareas asignadas (${STATE.tickets.length})</button>
+          <div class="menu-divider"></div>
+          <div class="menu-section">Cuenta Institucional</div>
+          <button class="menu-btn ${STATE.activeTab === 'perfil' ? 'active' : ''}" onclick="setTab('perfil')">▩ &nbsp;Mi perfil</button>
+        `;
+      } else if (u.role === 'soporte') {
+        if (!['dashboard', 'solicitudes', 'detalle', 'reportes', 'perfil', 'sol-nuevo', 'sol-lista'].includes(STATE.activeTab)) {
+          STATE.activeTab = 'dashboard';
+        }
+        document.getElementById('app-role-subtitle').textContent = 'Soporte Tecnológico';
+        nav.innerHTML = `
+          <div class="menu-section">Operación de Incidencias</div>
+          <button class="menu-btn ${STATE.activeTab === 'dashboard' ? 'active' : ''}" onclick="setTab('dashboard')">▣ &nbsp;Dashboard</button>
+          <button class="menu-btn ${STATE.activeTab === 'solicitudes' || STATE.activeTab === 'detalle' ? 'active' : ''}" onclick="setTab('solicitudes')">▤ &nbsp;Gestión de incidencias (${STATE.tickets.length})</button>
+          <button class="menu-btn ${STATE.activeTab === 'reportes' ? 'active' : ''}" onclick="setTab('reportes')">▦ &nbsp;Reportes</button>
+          <div class="menu-divider"></div>
+          <div class="menu-section">Cuenta Institucional</div>
+          <button class="menu-btn ${STATE.activeTab === 'perfil' ? 'active' : ''}" onclick="setTab('perfil')">▩ &nbsp;Mi perfil</button>
+        `;
+      } else if (u.role === 'decano') {
+        if (!['dashboard', 'solicitudes', 'detalle', 'reportes', 'configuracion', 'perfil'].includes(STATE.activeTab)) {
+          STATE.activeTab = 'dashboard';
+        }
+        document.getElementById('app-role-subtitle').textContent = 'Supervisión · Solo Lectura';
+        nav.innerHTML = `
+          <div style="margin:0 12px 12px; padding:8px 10px; background:rgba(255,210,30,0.14); border:1px solid rgba(255,210,30,0.4); border-radius:8px; font-size:11px; color:#FFD21E; font-weight:700; text-align:center;">
+            👁️ Modo de consulta · Solo lectura
+          </div>
+          <div class="menu-section">Supervisión Institucional</div>
+          <button class="menu-btn ${STATE.activeTab === 'dashboard' ? 'active' : ''}" onclick="setTab('dashboard')">▣ &nbsp;Dashboard</button>
+          <button class="menu-btn ${STATE.activeTab === 'solicitudes' || STATE.activeTab === 'detalle' ? 'active' : ''}" onclick="setTab('solicitudes')">▤ &nbsp;Incidencias (${STATE.tickets.length})</button>
+          <button class="menu-btn ${STATE.activeTab === 'reportes' ? 'active' : ''}" onclick="setTab('reportes')">▦ &nbsp;Reportes</button>
+          <button class="menu-btn ${STATE.activeTab === 'configuracion' ? 'active' : ''}" onclick="setTab('configuracion')">📋 &nbsp;Registro de entrada y auditoría</button>
+          <div class="menu-divider"></div>
+          <div class="menu-section">Cuenta Institucional</div>
+          <button class="menu-btn ${STATE.activeTab === 'perfil' ? 'active' : ''}" onclick="setTab('perfil')">▩ &nbsp;Mi perfil</button>
         `;
       } else {
-        if (['sol-nuevo', 'sol-lista'].includes(STATE.activeTab)) {
+        // admin_general: Director de Escuela – Administrador General
+        if (!['dashboard', 'solicitudes', 'detalle', 'usuarios', 'reportes', 'configuracion', 'perfil', 'sol-nuevo', 'sol-lista'].includes(STATE.activeTab)) {
           STATE.activeTab = 'dashboard';
         }
-        document.getElementById('app-role-subtitle').textContent = 'Administración General';
+        document.getElementById('app-role-subtitle').textContent = 'Dirección de Escuela';
         nav.innerHTML = `
-          <div class="menu-section">Gestión de Atención</div>
+          <div class="menu-section">Supervisión General</div>
           <button class="menu-btn ${STATE.activeTab === 'dashboard' ? 'active' : ''}" onclick="setTab('dashboard')">▣ &nbsp;Dashboard</button>
-          <button class="menu-btn ${STATE.activeTab === 'solicitudes' || STATE.activeTab === 'detalle' ? 'active' : ''}" onclick="setTab('solicitudes')">▤ &nbsp;Solicitudes (${STATE.tickets.length})</button>
+          <button class="menu-btn ${STATE.activeTab === 'solicitudes' || STATE.activeTab === 'detalle' ? 'active' : ''}" onclick="setTab('solicitudes')">▤ &nbsp;Incidencias (${STATE.tickets.length})</button>
           <div class="menu-divider"></div>
           <div class="menu-section">Administración General</div>
-          <button class="menu-btn ${STATE.activeTab === 'usuarios' ? 'active' : ''}" onclick="setTab('usuarios')">👥 &nbsp;Equipo Técnico y JP</button>
+          <button class="menu-btn ${STATE.activeTab === 'usuarios' ? 'active' : ''}" onclick="setTab('usuarios')">👥 &nbsp;Gestión de usuarios y personal</button>
           <button class="menu-btn ${STATE.activeTab === 'reportes' ? 'active' : ''}" onclick="setTab('reportes')">▦ &nbsp;Reportes</button>
-          <button class="menu-btn ${STATE.activeTab === 'configuracion' ? 'active' : ''}" onclick="setTab('configuracion')">📋 &nbsp;Registro de Entrada</button>
+          <button class="menu-btn ${STATE.activeTab === 'configuracion' ? 'active' : ''}" onclick="setTab('configuracion')">📋 &nbsp;Registro de entrada y auditoría</button>
           <div class="menu-divider"></div>
           <div class="menu-section">Cuenta Institucional</div>
-          <button class="menu-btn ${STATE.activeTab === 'perfil' ? 'active' : ''}" onclick="setTab('perfil')">▩ &nbsp;Mi Perfil</button>
+          <button class="menu-btn ${STATE.activeTab === 'perfil' ? 'active' : ''}" onclick="setTab('perfil')">▩ &nbsp;Mi perfil</button>
         `;
       }
 
@@ -996,12 +1109,13 @@
       const u = STATE.user;
 
       if (STATE.activeTab === 'sol-nuevo') {
+        if (u.role === 'decano') { setTab('dashboard'); return; }
         titleEl.textContent = 'Registrar Nueva Solicitud de Soporte';
         container.innerHTML = `
           <div class="welcome-hero">
             <div>
-              <h2>Bienvenido(a), ${u.fullName}</h2>
-              <p>Registre su incidencia o requerimiento. El sistema generará automáticamente un código único TID-2026.</p>
+              <h2>Bienvenido(a), ${escapeHtml(u.fullName)}</h2>
+              <p>Registre su incidencia o requerimiento. El sistema generará automáticamente un código único TID-2026 y lo derivará al Responsable de Soporte Tecnológico.</p>
             </div>
           </div>
           <div class="card">
@@ -1013,11 +1127,11 @@
               <div class="grid-2">
                 <div class="form-group">
                   <label class="form-label">Solicitante (Automático de sesión)</label>
-                  <input class="form-input" value="${u.fullName}" disabled style="background:#F8FAFC;" />
+                  <input class="form-input" value="${escapeHtml(u.fullName)}" disabled style="background:#F8FAFC;" />
                 </div>
                 <div class="form-group">
                   <label class="form-label">Correo Institucional Verificado</label>
-                  <input class="form-input" value="${u.email}" disabled style="background:#F8FAFC;" />
+                  <input class="form-input" value="${escapeHtml(u.email)}" disabled style="background:#F8FAFC;" />
                 </div>
               </div>
               <div class="form-group">
@@ -1055,10 +1169,12 @@
       }
 
       if (STATE.activeTab === 'sol-lista') {
+        if (u.role === 'decano') { setTab('dashboard'); return; }
         titleEl.textContent = 'Mis Solicitudes Registradas y Seguimiento';
-        const activas = STATE.tickets.filter(t => t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO');
-        const resueltas = STATE.tickets.filter(t => t.statusCode === 'CERRADO');
-        const invalidadas = STATE.tickets.filter(t => t.statusCode === 'INVALIDADO');
+        const myList = u.role === 'solicitante' ? STATE.tickets : (STATE.myRequests || []);
+        const activas = myList.filter(t => t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO');
+        const resueltas = myList.filter(t => t.statusCode === 'CERRADO');
+        const invalidadas = myList.filter(t => t.statusCode === 'INVALIDADO');
 
         const renderSolTable = (list) => {
           if (list.length === 0) return '<p style="text-align:center; padding:16px; color:#64748B;">No hay solicitudes en este grupo.</p>';
@@ -1076,7 +1192,7 @@
         container.innerHTML = `
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
             <div>
-              <h3 style="color:#001C45; font-size:16px; font-weight:800;">Mis Solicitudes (${STATE.tickets.length})</h3>
+              <h3 style="color:#001C45; font-size:16px; font-weight:800;">Mis Solicitudes (${myList.length})</h3>
               <p style="font-size:12.5px; color:#64748B;">Haz clic en cada bloque para desplegar o contraer tus solicitudes.</p>
             </div>
             <button class="btn btn-blue" onclick="setTab('sol-nuevo')">+ Nueva Solicitud</button>
@@ -1120,45 +1236,151 @@
       }
 
       if (STATE.activeTab === 'dashboard') {
-        titleEl.textContent = u.role === 'admin_general' ? 'Dashboard General de Soporte — ' + u.fullName : 'Dashboard de Mis Tareas Asignadas — JP';
+        const isDecano = u.role === 'decano';
+        const isDirector = u.role === 'admin_general';
+        const isSoporte = u.role === 'soporte';
+        const isRedes = u.role === 'admin_redes';
+        const isJp = u.role === 'jefe_practicas';
+
+        titleEl.textContent = isDecano
+          ? 'Dashboard de Supervisión Institucional — Decanato'
+          : (isDirector
+              ? 'Dashboard Administrativo — Dirección de Escuela'
+              : (isSoporte
+                  ? 'Dashboard Operativo — Soporte Tecnológico'
+                  : (isRedes ? 'Dashboard de Tareas — Administrador de Redes' : 'Dashboard de Mis Tareas — Jefe de Prácticas')));
+
         const total = STATE.tickets.length;
         const pend = STATE.tickets.filter(t => t.statusCode === 'PENDIENTE').length;
-        const aten = STATE.tickets.filter(t => ['ASIGNADO', 'EN_ATENCION', 'TRABAJO_JP_TERMINADO'].includes(t.statusCode)).length;
+        const derivadas = STATE.tickets.filter(t => t.statusCode === 'ASIGNADO' || t.statusCode === 'DERIVADO_REDES').length;
+        const aten = STATE.tickets.filter(t => ['ASIGNADO', 'DERIVADO_REDES', 'EN_ATENCION'].includes(t.statusCode)).length;
         const cerr = STATE.tickets.filter(t => t.statusCode === 'CERRADO').length;
+        const inval = STATE.tickets.filter(t => t.statusCode === 'INVALIDADO').length;
+        const tasa = total > 0 ? Math.round((cerr / total) * 100) : 0;
 
         const activasList = STATE.tickets.filter(t => t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO');
         const resueltasList = STATE.tickets.filter(t => t.statusCode === 'CERRADO');
 
         const renderDashTable = (list) => {
-          if (list.length === 0) return '<p style="text-align:center; padding:18px; color:#64748B;">No hay solicitudes en esta sección.</p>';
+          if (list.length === 0) return '<p style="text-align:center; padding:18px; color:#64748B;">No hay incidencias en esta sección.</p>';
+          const actionTxt = (isDecano || isDirector) ? 'Consultar Detalle' : (isSoporte ? 'Gestionar' : 'Atender / Ver');
           return `
             <div class="table-wrap">
               <table class="table">
                 <thead><tr><th>Código</th><th>Solicitante</th><th>Título</th><th>Categoría</th><th>Prioridad</th><th>Estado</th><th>Responsable</th><th>Acción</th></tr></thead>
-                <tbody>${list.map(t => buildTicketRowHtml(t, true, true, true, 'Gestionar / Ver')).join('')}</tbody>
+                <tbody>${list.map(t => buildTicketRowHtml(t, true, true, true, actionTxt)).join('')}</tbody>
               </table>
             </div>
           `;
         };
 
+        // Distribución por ambientes y categorías para Decano y Director
+        let extraInsightHtml = '';
+        if (isDecano) {
+          const labsCount = STATE.tickets.filter(t => (t.location || '').toLowerCase().includes('lab')).length;
+          const aulasCount = STATE.tickets.filter(t => (t.location || '').toLowerCase().includes('aula')).length;
+          const ofiCount = STATE.tickets.filter(t => {
+            const l = (t.location || '').toLowerCase();
+            return l.includes('oficina') || l.includes('posgrado') || l.includes('facultad') || l.includes('escuela') || l.includes('departamento');
+          }).length;
+          const catCounts = {};
+          STATE.tickets.forEach(t => {
+            const c = t.category || 'Sin clasificar';
+            catCounts[c] = (catCounts[c] || 0) + 1;
+          });
+          const catRows = Object.entries(catCounts).map(([c, n]) => `<tr><td><strong>${escapeHtml(c)}</strong></td><td style="text-align:right;"><span class="badge b-BAJA">${n}</span></td></tr>`).join('');
+
+          extraInsightHtml = `
+            <div class="grid-2">
+              <div class="card">
+                <div class="card-head"><h3>Distribución por Ambientes</h3><span class="badge b-BAJA">Solo lectura</span></div>
+                <table class="table">
+                  <tbody>
+                    <tr><td>🔬 Laboratorios</td><td style="text-align:right;"><strong>${labsCount}</strong></td></tr>
+                    <tr><td>🎓 Aulas / Salones</td><td style="text-align:right;"><strong>${aulasCount}</strong></td></tr>
+                    <tr><td>🏛️ Oficinas Administrativas</td><td style="text-align:right;"><strong>${ofiCount}</strong></td></tr>
+                    <tr><td>📊 Tasa General de Resolución</td><td style="text-align:right;"><strong style="color:#15803D;">${tasa}% (${cerr}/${total})</strong></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="card">
+                <div class="card-head"><h3>Distribución por Categorías</h3><span class="badge b-BAJA">Consolidado</span></div>
+                <table class="table">
+                  <tbody>${catRows || '<tr><td colspan="2" style="text-align:center; color:#64748B;">Sin datos registrados</td></tr>'}</tbody>
+                </table>
+              </div>
+            </div>
+          `;
+        } else if (isDirector) {
+          const techStaff = (STATE.users || []).filter(x => ['soporte', 'admin_redes', 'jefe_practicas'].includes(x.role));
+          const perfRows = techStaff.length > 0
+            ? techStaff.map(m => {
+                const assigned = STATE.tickets.filter(t => String(t.assignedJpId) === String(m.id));
+                const openC = assigned.filter(t => t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO').length;
+                const closedC = assigned.filter(t => t.statusCode === 'CERRADO').length;
+                return `
+                  <tr>
+                    <td><strong>${escapeHtml(m.fullName)}</strong><div style="font-size:11px; color:#64748B;">${escapeHtml(m.email)}</div></td>
+                    <td><span class="badge b-BAJA">${escapeHtml(m.roleLabel)}</span></td>
+                    <td><span class="badge ${m.isActive ? 'b-RESUELTO' : 'b-CRITICA'}">${m.isActive ? 'Activo' : 'Deshabilitado'}</span></td>
+                    <td><strong>${openC}</strong> en proceso</td>
+                    <td style="color:#15803D; font-weight:700;">✓ ${closedC} resueltas</td>
+                  </tr>
+                `;
+              }).join('')
+            : '<tr><td colspan="5" style="text-align:center; padding:16px; color:#64748B;">Aún no se ha designado personal técnico (Soporte, Redes o JP). Vaya a Gestión de usuarios y personal.</td></tr>';
+
+          extraInsightHtml = `
+            <details class="collapsible-card" open style="border-left:4px solid #06285C;">
+              <summary>
+                <div class="summary-title">👥 Desempeño y Carga del Equipo Técnico (${techStaff.length} integrantes)</div>
+                <div class="summary-right">
+                  <span class="badge b-BAJA">Supervisión Administrativa</span>
+                  <span class="chevron-icon">▼</span>
+                </div>
+              </summary>
+              <div class="collapsible-body">
+                <div class="table-wrap">
+                  <table class="table">
+                    <thead><tr><th>Integrante</th><th>Rol Asignado</th><th>Estado</th><th>Pendientes / En Atención</th><th>Resueltas</th></tr></thead>
+                    <tbody>${perfRows}</tbody>
+                  </table>
+                </div>
+              </div>
+            </details>
+          `;
+        }
+
+        const heroSub = isDecano
+          ? 'Supervisión institucional de solo lectura · Indicadores generales y seguimiento de atención.'
+          : (isDirector
+              ? 'Administración general, continuidad operativa y supervisión del desempeño técnico.'
+              : (isSoporte
+                  ? 'Gestión operativa: clasifique incidencias, atienda directamente o derive a JP y Administrador de Redes.'
+                  : (isRedes
+                      ? 'Atención especializada de incidencias de redes y conectividad derivadas por Soporte.'
+                      : 'Atención de incidencias asignadas por el Responsable de Soporte Tecnológico.')));
+
         container.innerHTML = `
           <div class="welcome-hero">
             <div>
-              <h2>${u.role === 'admin_general' ? 'Panel de Supervisión General — ' + u.fullName : 'Panel Operativo — ' + u.fullName}</h2>
-              <p>${STATE.dbStatus}</p>
+              <h2>${escapeHtml(u.roleLabel)} — ${escapeHtml(u.fullName)}</h2>
+              <p>${heroSub}</p>
             </div>
-            <button class="btn btn-yellow" onclick="setTab('solicitudes')">Ver Bandeja Completa →</button>
+            <button class="btn btn-yellow" onclick="setTab('solicitudes')">${(isDecano || isDirector) ? 'Ver Incidencias →' : 'Ir a Bandeja →'}</button>
           </div>
           <div class="kpi-grid-4">
-            <div class="kpi-card"><div class="lbl">Total Solicitudes</div><div class="val">${total}</div><div class="sub" style="color:#1769E0;">Registradas en BD</div></div>
-            <div class="kpi-card"><div class="lbl">Pendientes</div><div class="val">${pend}</div><div class="sub" style="color:#D97706;">Por clasificar / asignar</div></div>
-            <div class="kpi-card"><div class="lbl">En Atención Activa</div><div class="val">${aten}</div><div class="sub" style="color:#1769E0;">En proceso técnico</div></div>
-            <div class="kpi-card" style="border-bottom:3px solid #16A34A;"><div class="lbl">Resueltos / Cerrados</div><div class="val" style="color:#15803D;">${cerr}</div><div class="sub" style="color:#009B60;">✓ Atención finalizada</div></div>
+            <div class="kpi-card"><div class="lbl">Total Incidencias</div><div class="val">${total}</div><div class="sub" style="color:#1769E0;">Efectividad: ${tasa}%</div></div>
+            <div class="kpi-card"><div class="lbl">Pendientes</div><div class="val">${pend}</div><div class="sub" style="color:#D97706;">${isSoporte ? 'Por clasificar / asignar' : 'Sin clasificar'}</div></div>
+            <div class="kpi-card"><div class="lbl">${isSoporte ? 'En Atención / Derivadas' : 'En Atención'}</div><div class="val">${aten}</div><div class="sub" style="color:#1769E0;">${isSoporte ? derivadas + ' derivadas a JP/Redes' : 'En proceso técnico'}</div></div>
+            <div class="kpi-card" style="border-bottom:3px solid #16A34A;"><div class="lbl">Resueltas (${inval} inv.)</div><div class="val" style="color:#15803D;">${cerr}</div><div class="sub" style="color:#009B60;">✓ Atención finalizada</div></div>
           </div>
+
+          ${extraInsightHtml}
 
           <details class="collapsible-card" open style="border-left:4px solid #1769E0;">
             <summary>
-              <div class="summary-title">🔥 Bandeja de Solicitudes Pendientes y En Atención (${activasList.length})</div>
+              <div class="summary-title">🔥 Incidencias Pendientes y En Atención (${activasList.length})</div>
               <div class="summary-right">
                 <span class="badge b-BAJA">Desplegable</span>
                 <span class="chevron-icon">▼</span>
@@ -1171,7 +1393,7 @@
 
           <details class="collapsible-card" style="border-left:4px solid #16A34A;">
             <summary>
-              <div class="summary-title">✅ Historial de Solicitudes Resueltas (${resueltasList.length})</div>
+              <div class="summary-title">✅ Historial de Incidencias Resueltas (${resueltasList.length})</div>
               <div class="summary-right">
                 <span class="badge b-RESUELTO">Concluidas</span>
                 <span class="chevron-icon">▼</span>
@@ -1186,59 +1408,115 @@
       }
 
       if (STATE.activeTab === 'solicitudes') {
-        const enProceso = STATE.tickets.filter(t => t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO');
-        const resueltas = STATE.tickets.filter(t => t.statusCode === 'CERRADO');
-        const invalidadas = STATE.tickets.filter(t => t.statusCode === 'INVALIDADO');
+        const isDecano = u.role === 'decano';
+        const isDirector = u.role === 'admin_general';
+        const isSoporte = u.role === 'soporte';
+        const isRedes = u.role === 'admin_redes';
+        const isJp = u.role === 'jefe_practicas';
 
-        titleEl.textContent = u.role === 'jefe_practicas' ? 'Mis Tareas Asignadas (Jefe de Prácticas)' : 'Gestión General de Solicitudes';
+        titleEl.textContent = isDecano
+          ? 'Consulta de Incidencias (Solo Lectura)'
+          : (isDirector
+              ? 'Supervisión General de Incidencias'
+              : (isSoporte
+                  ? 'Gestión Operativa de Incidencias'
+                  : (isRedes ? 'Mis Tareas Asignadas — Administrador de Redes' : 'Mis Tareas Asignadas — Jefe de Prácticas')));
+
+        const baseList = (isDecano || isDirector || isSoporte) ? getFilteredTickets(STATE.tickets) : STATE.tickets;
+        const enProceso = baseList.filter(t => t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO');
+        const resueltas = baseList.filter(t => t.statusCode === 'CERRADO');
+        const invalidadas = baseList.filter(t => t.statusCode === 'INVALIDADO');
+
+        const btnLabel = (isDecano || isDirector) ? 'Ver Detalle' : (isSoporte ? 'Gestionar Incidencia' : 'Atender / Ver');
 
         const renderGroupTable = (list, btnText) => {
           if (!list || list.length === 0) {
-            return '<p style="text-align:center; padding:20px; color:#64748B;">No hay registros en esta sección.</p>';
+            return '<p style="text-align:center; padding:20px; color:#64748B;">No hay incidencias en esta sección.</p>';
           }
           return `
             <div class="table-wrap">
               <table class="table">
-                <thead><tr><th>Código</th><th>Solicitante</th><th>Título</th><th>Categoría</th><th>Prioridad</th><th>Estado</th><th>Asignado a</th><th>Acción</th></tr></thead>
+                <thead><tr><th>Código</th><th>Solicitante y Ambiente</th><th>Título</th><th>Categoría</th><th>Prioridad</th><th>Estado</th><th>Responsable</th><th>Acción</th></tr></thead>
                 <tbody>${list.map(t => buildTicketRowHtml(t, true, true, true, btnText)).join('')}</tbody>
               </table>
             </div>
           `;
         };
 
+        let filterBarHtml = '';
+        if (isDecano || isDirector || isSoporte) {
+          const catOptions = (STATE.catalogs.categories || []).map(c =>
+            `<option value="${escapeHtml(c.name)}" ${STATE.reportFilterCategory === c.name ? 'selected' : ''}>${escapeHtml(c.name)}</option>`
+          ).join('');
+          filterBarHtml = `
+            <div class="filter-toolbar" style="margin-bottom:14px;">
+              <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; flex:1;">
+                <select class="form-input" style="width:auto; min-width:155px; padding:7px 10px;" onchange="STATE.reportFilterStatus=this.value; renderMainView();">
+                  <option value="TODOS" ${STATE.reportFilterStatus === 'TODOS' ? 'selected' : ''}>📋 Todos los estados</option>
+                  <option value="PENDIENTE" ${STATE.reportFilterStatus === 'PENDIENTE' ? 'selected' : ''}>⏳ Pendientes</option>
+                  <option value="ACTIVOS" ${STATE.reportFilterStatus === 'ACTIVOS' ? 'selected' : ''}>⚙️ En Atención / Derivadas</option>
+                  <option value="DERIVADO_JP" ${STATE.reportFilterStatus === 'DERIVADO_JP' ? 'selected' : ''}>👨‍💻 Derivado a JP</option>
+                  <option value="DERIVADO_REDES" ${STATE.reportFilterStatus === 'DERIVADO_REDES' ? 'selected' : ''}>🌐 Derivado a Redes</option>
+                  <option value="RESUELTOS" ${STATE.reportFilterStatus === 'RESUELTOS' ? 'selected' : ''}>✅ Resueltos</option>
+                  <option value="INVALIDADOS" ${STATE.reportFilterStatus === 'INVALIDADOS' ? 'selected' : ''}>🚫 Invalidados</option>
+                </select>
+                <select class="form-input" style="width:auto; min-width:155px; padding:7px 10px;" onchange="STATE.reportFilterLocationType=this.value; STATE.reportFilterLocationSpecific='TODOS'; renderMainView();">
+                  <option value="TODOS" ${STATE.reportFilterLocationType === 'TODOS' ? 'selected' : ''}>🏢 Todos los ambientes</option>
+                  <option value="Laboratorio" ${STATE.reportFilterLocationType === 'Laboratorio' ? 'selected' : ''}>🔬 Laboratorios</option>
+                  <option value="Aula" ${STATE.reportFilterLocationType === 'Aula' ? 'selected' : ''}>🎓 Aulas / Salones</option>
+                  <option value="Oficina" ${STATE.reportFilterLocationType === 'Oficina' ? 'selected' : ''}>🏛️ Oficinas</option>
+                </select>
+                <select class="form-input" style="width:auto; min-width:155px; padding:7px 10px;" onchange="STATE.reportFilterCategory=this.value; renderMainView();">
+                  <option value="TODOS" ${STATE.reportFilterCategory === 'TODOS' ? 'selected' : ''}>📁 Todas las categorías</option>
+                  ${catOptions}
+                </select>
+                <input type="search" class="form-input" style="min-width:190px; flex:1; padding:7px 10px;" placeholder="🔍 Buscar código, título, solicitante, responsable..." value="${escapeHtml(STATE.reportSearchQuery)}" oninput="STATE.reportSearchQuery=this.value; renderMainView();" />
+                <button type="button" class="btn btn-outline" style="padding:7px 10px; font-size:12px;" onclick="resetReportFilters()">Limpiar</button>
+              </div>
+            </div>
+          `;
+        }
+
+        const openTitle = (isJp || isRedes)
+          ? `⏳ Tareas en Proceso (${enProceso.length})`
+          : `⏳ Incidencias Pendientes y En Proceso (${enProceso.length})`;
+        const closedTitle = (isJp || isRedes)
+          ? `✅ Tareas Resueltas (${resueltas.length})`
+          : `✅ Incidencias Resueltas / Concluidas (${resueltas.length})`;
+
         container.innerHTML = `
+          ${filterBarHtml}
           <details class="collapsible-card" open style="border-left:4px solid #1769E0;">
             <summary>
-              <div class="summary-title">⏳ Solicitudes en Proceso y Pendientes (${enProceso.length})</div>
+              <div class="summary-title">${openTitle}</div>
               <div class="summary-right">
                 <span class="badge b-BAJA">Atención Activa</span>
                 <span class="chevron-icon">▼</span>
               </div>
             </summary>
             <div class="collapsible-body">
-              <p style="font-size:12.5px; color:#64748B; margin-bottom:12px;">Solicitudes que requieren clasificación, asignación o resolución técnica.</p>
-              ${renderGroupTable(enProceso, u.role === 'jefe_practicas' ? 'Atender / Ver' : 'Gestionar Ticket')}
+              ${renderGroupTable(enProceso, btnLabel)}
             </div>
           </details>
 
           <details class="collapsible-card" ${enProceso.length === 0 ? 'open' : ''} style="border-left:4px solid #16A34A;">
             <summary>
-              <div class="summary-title">✅ Solicitudes Resueltas / Concluidas (${resueltas.length})</div>
+              <div class="summary-title">${closedTitle}</div>
               <div class="summary-right">
                 <span class="badge b-RESUELTO">Atención Finalizada</span>
                 <span class="chevron-icon">▼</span>
               </div>
             </summary>
             <div class="collapsible-body">
-              <p style="font-size:12.5px; color:#15803D; margin-bottom:12px;">Solicitudes atendidas y cerradas satisfactoriamente (diferenciadas en color verde).</p>
-              ${renderGroupTable(resueltas, 'Ver Expediente')}
+              <p style="font-size:12.5px; color:#15803D; margin-bottom:12px;">Incidencias atendidas y resueltas satisfactoriamente (diferenciadas en color verde).</p>
+              ${renderGroupTable(resueltas, 'Ver Solución')}
             </div>
           </details>
 
           ${invalidadas.length > 0 ? `
           <details class="collapsible-card" style="border-left:4px solid #EF4444;">
             <summary>
-              <div class="summary-title">🚫 Solicitudes Invalidadas por Usuario (${invalidadas.length})</div>
+              <div class="summary-title">🚫 Incidencias Invalidadas por Usuario (${invalidadas.length})</div>
               <div class="summary-right">
                 <span class="badge b-CRITICA">Desistidas</span>
                 <span class="chevron-icon">▼</span>
@@ -1253,96 +1531,110 @@
       }
 
       if (STATE.activeTab === 'detalle') {
-        const t = STATE.tickets.find(x => x.id === STATE.selectedTicketId) || STATE.tickets[0];
-        if (!t) { setTab('dashboard'); return; }
-        titleEl.textContent = 'Expediente de Ticket ' + t.code;
+        const allSearchable = [...(STATE.tickets || []), ...(STATE.myRequests || [])];
+        const t = allSearchable.find(x => x.id === STATE.selectedTicketId) || STATE.tickets[0];
+        if (!t) { setTab(u.role === 'solicitante' ? 'sol-lista' : 'dashboard'); return; }
+        titleEl.textContent = 'Expediente de Incidencia ' + t.code;
 
         const histRows = (t.history || []).map(h => `
-          <tr><td style="white-space:nowrap;">${h.date}</td><td><strong>${h.actor}</strong></td><td>${h.role}</td><td><span class="badge b-BAJA">${h.action}</span></td><td>${h.detail}</td></tr>
+          <tr><td style="white-space:nowrap;">${escapeHtml(h.date)}</td><td><strong>${escapeHtml(h.actor)}</strong></td><td>${escapeHtml(h.role)}</td><td><span class="badge b-BAJA">${escapeHtml(h.action)}</span></td><td>${escapeHtml(h.detail)}</td></tr>
         `).join('');
 
         let actionsHtml = '';
-        if (u.role === 'admin_general' && t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO') {
-          const isAssignedToMe = String(t.assignedJpId) === String(u.id);
-          const isAssignedToJp = t.assignedJpId && !isAssignedToMe;
+        const isOpen = t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO';
+        const isAssignedToMe = String(t.assignedJpId || '') === String(u.id);
+        const isRequester = String(t.requesterId || '') === String(u.id);
+
+        if (u.role === 'soporte' && isOpen) {
+          // Responsable de Soporte Tecnológico: Clasificación, Toma Directa, Derivación a JP o Redes y Reasignación
+          const activeJps = (STATE.users || []).filter(x => x.role === 'jefe_practicas' && x.isActive);
+          const activeRedes = (STATE.users || []).filter(x => x.role === 'admin_redes' && x.isActive);
+
+          const jpOpts = activeJps.map(j => `<option value="${j.id}" ${String(t.assignedJpId) === String(j.id) ? 'selected' : ''}>${escapeHtml(j.fullName)} (${escapeHtml(j.email)})</option>`).join('');
+          const redesOpts = activeRedes.map(r => `<option value="${r.id}" ${String(t.assignedJpId) === String(r.id) ? 'selected' : ''}>${escapeHtml(r.fullName)} (${escapeHtml(r.email)})</option>`).join('');
+
+          const assigneeSelectHtml = `
+            <select id="as-tech" class="form-input" required>
+              <option value="">-- Seleccionar Responsable Técnico --</option>
+              ${activeJps.length > 0 ? `<optgroup label="👨‍💻 Jefes de Prácticas (JP)">${jpOpts}</optgroup>` : ''}
+              ${activeRedes.length > 0 ? `<optgroup label="🌐 Administrador de Redes">${redesOpts}</optgroup>` : ''}
+            </select>
+          `;
 
           let step2Html = '';
           if (isAssignedToMe) {
             step2Html = `
               <div class="card" style="border-left:4px solid #16A34A;">
                 <div class="card-head">
-                  <h3>2. Atención Operativa Directa</h3>
-                  <span class="badge b-RESUELTO">Tomada por ti</span>
+                  <h3>2. Atención Directa por Soporte</h3>
+                  <span class="badge b-RESUELTO">A tu cargo</span>
                 </div>
-                <p style="margin-bottom:12px; color:#15803D;"><strong>Estado:</strong> Estás a cargo de esta solicitud como Administrador General.</p>
-                <form onsubmit="return submitProgress(event, ${t.id}, false)" style="margin-bottom:12px;">
+                <p style="margin-bottom:12px; color:#15803D;"><strong>Estado:</strong> Estás atendiendo directamente esta incidencia como Responsable de Soporte Tecnológico.</p>
+                <form onsubmit="return submitProgress(event, ${t.id}, false)" style="margin-bottom:14px;">
                   <div class="form-group">
-                    <label class="form-label">Detalle del Avance o Solución Aplicada *</label>
+                    <label class="form-label">Detalle del Avance o Solución Técnica Aplicada *</label>
                     <textarea id="jp-prog" rows="3" class="form-input" placeholder="Describa el trabajo realizado o la solución aplicada" required></textarea>
                   </div>
                   <div style="display:flex; gap:10px; flex-wrap:wrap;">
                     <button type="submit" class="btn btn-action">Registrar Avance Parcial</button>
-                    <button type="button" class="btn btn-green" onclick="submitProgress(event, ${t.id}, true)">✓ Marcar Trabajo Concluido y Cerrar Solicitud</button>
+                    <button type="button" class="btn btn-green" onclick="submitProgress(event, ${t.id}, true)">✓ Registrar Solución y Marcar Resuelto</button>
                   </div>
                 </form>
-              </div>
-            `;
-          } else if (isAssignedToJp) {
-            step2Html = `
-              <div class="card" style="border-left:4px solid #3B82F6;">
-                <div class="card-head">
-                  <h3>2. Estado de Asignación a JP</h3>
-                  <span class="badge b-BAJA">Derivado a JP</span>
-                </div>
-                <div style="background:#EFF6FF; border:1px solid #BFDBFE; border-radius:8px; padding:16px; margin-bottom:14px;">
-                  <h4 style="color:#1E40AF; margin:0 0 6px 0; font-size:14px;">Solicitud Derivada a Jefe de Prácticas</h4>
-                  <p style="font-size:13px; color:#1D4ED8; margin-bottom:8px;">
-                    <strong>JP Asignado:</strong> ${t.assignedJpName}<br>
-                    <strong>Instrucción encargada:</strong> ${t.taskInstructions || 'Atención de incidencia técnica'}
-                  </p>
-                  <p style="font-size:12px; color:#3B82F6; margin:0;">
-                    El Jefe de Prácticas atenderá y cerrará directamente este ticket desde su panel de tareas.
-                  </p>
-                </div>
-                <button type="button" class="btn btn-outline" style="font-size:12px;" onclick="submitTakeTicket(${t.id})">
-                  ↩ Reclamar y tomar para mi propia atención directa
-                </button>
+                <details style="margin-top:10px; border-top:1px solid #E2E8F0; padding-top:10px;">
+                  <summary style="cursor:pointer; font-size:12.5px; font-weight:700; color:#1769E0;">↻ Reasignar a un JP o Administrador de Redes</summary>
+                  <form onsubmit="return submitAssignTech(event, ${t.id})" style="margin-top:10px;">
+                    <div class="form-group">${assigneeSelectHtml}</div>
+                    <div class="form-group"><input id="as-inst" class="form-input" value="${escapeHtml(t.taskInstructions || '')}" placeholder="Instrucción opcional para el técnico" /></div>
+                    <button type="submit" class="btn btn-outline" style="width:100%;">Reasignar Incidencia</button>
+                  </form>
+                </details>
               </div>
             `;
           } else {
-            const jps = (STATE.users || []).filter(x => x.role === 'jefe_practicas' && x.isActive).map(j => `<option value="${j.id}">${j.fullName} (${j.email})</option>`).join('');
+            const currentBanner = t.assignedJpId
+              ? `
+                <div style="background:#EFF6FF; border:1px solid #BFDBFE; border-radius:8px; padding:12px; margin-bottom:14px;">
+                  <div style="font-size:13px; color:#1E40AF;"><strong>Responsable actual:</strong> ${escapeHtml(t.assignedJpName)}</div>
+                  <div style="font-size:12px; color:#1D4ED8; margin-top:4px;"><strong>Instrucción:</strong> ${escapeHtml(t.taskInstructions || 'Sin instrucción adicional')}</div>
+                </div>
+              `
+              : '';
+
             step2Html = `
               <div class="card">
-                <div class="card-head"><h3>2. Resolución o Asignación a JP</h3></div>
-                
-                <div style="background:#F0FDF4; border:1px solid #BBF7D0; border-radius:8px; padding:14px; margin-bottom:16px;">
-                  <h4 style="color:#166534; margin:0 0 6px 0; font-size:14px;">Atención Directa por Administrador</h4>
-                  <p style="font-size:12.5px; color:#15803D; margin-bottom:10px;">Toma la solicitud bajo tu responsabilidad para registrar avances y cerrarla tú mismo.</p>
+                <div class="card-head">
+                  <h3>2. Atención Directa o Derivación / Reasignación</h3>
+                  ${t.assignedJpId ? `<span class="badge b-BAJA">${escapeHtml(t.statusName)}</span>` : ''}
+                </div>
+                ${currentBanner}
+                <div style="background:#F0FDF4; border:1px solid #BBF7D0; border-radius:8px; padding:13px; margin-bottom:14px;">
+                  <h4 style="color:#166534; margin:0 0 5px 0; font-size:13.5px;">Atención Directa por Soporte Tecnológico</h4>
+                  <p style="font-size:12px; color:#15803D; margin-bottom:9px;">Asume la incidencia para registrar avances y resolverla personalmente.</p>
                   <button type="button" class="btn btn-green" style="width:100%;" onclick="submitTakeTicket(${t.id})">
-                    ✋ Tomar Solicitud para mi Atención
+                    ✋ ${t.assignedJpId ? 'Reclamar y Tomar para mi Atención Directa' : 'Tomar Incidencia para mi Atención Directa'}
                   </button>
                 </div>
 
-                <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:14px;">
-                  <h4 style="color:#1E293B; margin:0 0 6px 0; font-size:14px;">Derivar / Asignar a Jefe de Prácticas</h4>
-                  <form onsubmit="return submitAssignJp(event, ${t.id})">
+                <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:13px;">
+                  <h4 style="color:#1E293B; margin:0 0 6px 0; font-size:13.5px;">${t.assignedJpId ? 'Reasignar a JP o Administrador de Redes' : 'Derivar a JP o Administrador de Redes'}</h4>
+                  <form onsubmit="return submitAssignTech(event, ${t.id})">
                     <div class="form-group">
-                      <label class="form-label">Seleccionar JP *</label>
-                      <select id="as-jp" class="form-input" required>${jps}</select>
+                      <label class="form-label">Seleccionar Técnico (JP o Admin. de Redes) *</label>
+                      ${assigneeSelectHtml}
                     </div>
                     <div class="form-group">
-                      <label class="form-label">Instrucción para el JP (Opcional)</label>
-                      <input id="as-inst" class="form-input" value="${t.taskInstructions || ''}" placeholder="Opcional: indicación o detalle especial de atención" />
+                      <label class="form-label">Instrucción de atención (Opcional)</label>
+                      <input id="as-inst" class="form-input" value="${escapeHtml(t.taskInstructions || '')}" placeholder="Opcional: detalle o indicación técnica" />
                     </div>
-                    <button type="submit" class="btn btn-action" style="width:100%;">Asignar a JP</button>
+                    <button type="submit" class="btn btn-action" style="width:100%;">${t.assignedJpId ? 'Guardar Reasignación' : 'Derivar Incidencia'}</button>
                   </form>
                 </div>
               </div>
             `;
           }
 
-          const cats = (STATE.catalogs.categories || []).map(c => `<option value="${c.name}" ${c.name === t.category ? 'selected' : ''}>${c.name}</option>`).join('');
-          const subs = (STATE.catalogs.subcategories || []).map(s => `<option value="${s.name}" ${s.name === t.subcategory ? 'selected' : ''}>${s.name}</option>`).join('');
+          const cats = (STATE.catalogs.categories || []).map(c => `<option value="${escapeHtml(c.name)}" ${c.name === t.category ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
+          const subs = (STATE.catalogs.subcategories || []).map(s => `<option value="${escapeHtml(s.name)}" ${s.name === t.subcategory ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('');
 
           actionsHtml = `
             <div class="grid-2">
@@ -1367,44 +1659,55 @@
                       <option value="CRITICA" ${t.priorityCode === 'CRITICA' ? 'selected' : ''}>Crítica</option>
                     </select>
                   </div>
-                  <button type="submit" class="btn btn-blue" style="width:100%;">Guardar Clasificación</button>
+                  <button type="submit" class="btn btn-blue" style="width:100%;">Guardar Clasificación y Prioridad</button>
                 </form>
               </div>
-
               ${step2Html}
             </div>
           `;
-        } else if (u.role === 'jefe_practicas' && t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO') {
+        } else if ((u.role === 'jefe_practicas' || u.role === 'admin_redes') && isOpen && isAssignedToMe) {
+          const panelLabel = u.role === 'admin_redes' ? 'Atención de Incidencia de Redes Asignada' : 'Atención de Solicitud Asignada (JP)';
           actionsHtml = `
-            <div class="card">
-              <div class="card-head"><h3>Atención de Solicitud Asignada</h3></div>
-              <p style="margin-bottom:12px;"><strong>Instrucción / Tarea encargada:</strong> ${t.taskInstructions || 'Atender incidencia reportada'}</p>
+            <div class="card" style="border-left:4px solid #1769E0;">
+              <div class="card-head"><h3>${panelLabel}</h3><span class="badge b-BAJA">Asignada a ti</span></div>
+              <p style="margin-bottom:12px;"><strong>Instrucción del Responsable de Soporte:</strong> ${escapeHtml(t.taskInstructions || 'Atender incidencia técnica reportada')}</p>
               <form onsubmit="return submitProgress(event, ${t.id}, false)" style="margin-bottom:12px;">
                 <div class="form-group">
-                  <label class="form-label">Detalle del Avance o Solución Aplicada *</label>
-                  <textarea id="jp-prog" rows="3" class="form-input" placeholder="Describa el trabajo realizado o la solución aplicada" required></textarea>
+                  <label class="form-label">Detalle del Avance o Solución Técnica Aplicada *</label>
+                  <textarea id="jp-prog" rows="3" class="form-input" placeholder="Describa el diagnóstico, avance o solución técnica aplicada" required></textarea>
                 </div>
                 <div style="display:flex; gap:10px; flex-wrap:wrap;">
                   <button type="submit" class="btn btn-action">Registrar Avance Parcial</button>
-                  <button type="button" class="btn btn-green" onclick="submitProgress(event, ${t.id}, true)">✓ Marcar Trabajo Concluido y Cerrar Solicitud</button>
+                  <button type="button" class="btn btn-green" onclick="submitProgress(event, ${t.id}, true)">✓ Registrar Solución y Marcar Resuelto</button>
                 </div>
               </form>
             </div>
           `;
-        } else if (u.role === 'solicitante' && t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO') {
+        } else if (u.role === 'admin_general' && isOpen) {
           actionsHtml = `
+            <div class="card" style="border-left:4px solid #06285C; background:#F8FAFC;">
+              <div style="font-size:13px; color:#334155;">
+                <strong>Supervisión Administrativa (Dirección de Escuela):</strong> La clasificación, asignación, registro de avances y resolución operativa corresponden al <strong>Responsable de Soporte Tecnológico</strong> y al equipo técnico asignado.
+              </div>
+            </div>
+          `;
+        }
+
+        // Permitir desistir/invalidar solo al propio solicitante (y nunca al Decano)
+        if (isOpen && isRequester && u.role !== 'decano') {
+          actionsHtml += `
             <div class="card" style="border-left:4px solid #EF233C;">
               <div class="card-head">
-                <h3>Desistir / Invalidar Solicitud</h3>
+                <h3>Desistir / Invalidar Solicitud Propia</h3>
                 <span class="badge b-CRITICA">Acción del Solicitante</span>
               </div>
               <p style="font-size:13px; color:#475569; margin-bottom:12px;">
-                Si registró esta solicitud por equivocación o ya no requiere que continúe el proceso, puede invalidar el ticket. El registro quedará guardado con el comentario <strong>«Ticket invalidado por el usuario»</strong>.
+                Si registró esta solicitud por equivocación o ya no requiere atención, puede invalidar el ticket antes de su cierre.
               </p>
               <form onsubmit="return invalidateTicket(event, ${t.id})">
                 <div class="form-group">
                   <label class="form-label">Motivo o comentario de invalidación (Opcional)</label>
-                  <input id="inv-reason" class="form-input" placeholder="Ej. Me equivoqué al registrar / Ya fue solucionado" />
+                  <input id="inv-reason" class="form-input" placeholder="Ej. Registro duplicado / Ya fue solucionado" />
                 </div>
                 <button type="submit" class="btn btn-red">Invalidar Ticket (Desistir)</button>
               </form>
@@ -1416,27 +1719,29 @@
         const badgeClass = t.statusCode === 'INVALIDADO' ? 'b-CRITICA' : (isResolved ? 'b-RESUELTO' : (t.statusCode === 'PENDIENTE' ? 'b-BAJA' : 'b-' + t.priorityCode));
         const badgeText = t.statusCode === 'INVALIDADO'
           ? '🚫 Invalidado por usuario'
-          : (isResolved ? '✅ RESUELTO Y CONCLUIDO' : (t.statusCode === 'PENDIENTE' ? 'Prioridad: Pendiente · ' + t.statusName : 'Prioridad ' + t.priorityName + ' · ' + t.statusName));
+          : (isResolved ? '✅ RESUELTO' : (t.statusCode === 'PENDIENTE' ? 'Prioridad: Pendiente · ' + t.statusName : 'Prioridad ' + t.priorityName + ' · ' + t.statusName));
+
+        const backTarget = (u.role === 'solicitante' || STATE.prevTab === 'sol-lista') ? 'sol-lista' : 'solicitudes';
 
         container.innerHTML = `
           <div style="margin-bottom:14px;">
-            <button class="btn btn-outline" onclick="setTab('${u.role === 'solicitante' ? 'sol-lista' : 'solicitudes'}')">← Volver al listado</button>
+            <button class="btn btn-outline" onclick="setTab('${backTarget}')">← Volver al listado</button>
           </div>
           <div class="card" style="${isResolved ? 'border: 2px solid #16A34A; background: #F0FDF4;' : ''}">
             <div class="card-head">
-              <h3>${isResolved ? '✅ ' : ''}Expediente de Solicitud ${t.code} — ${t.title}</h3>
-              <span class="badge ${badgeClass}">${badgeText}</span>
+              <h3>${isResolved ? '✅ ' : ''}Expediente de Incidencia ${escapeHtml(t.code)} — ${escapeHtml(t.title)}</h3>
+              <span class="badge ${badgeClass}">${escapeHtml(badgeText)}</span>
             </div>
-            <p><strong>Solicitante:</strong> ${t.requesterName} (${t.requesterEmail}) &nbsp;|&nbsp; <strong>Ubicación:</strong> ${t.location}</p>
-            <p style="margin-top:6px;"><strong>Descripción:</strong> ${t.description}</p>
-            <p style="margin-top:6px;"><strong>Clasificación:</strong> ${t.category} › ${t.subcategory} &nbsp;|&nbsp; <strong>Responsable:</strong> ${t.assignedJpName}</p>
-            ${t.statusCode === 'INVALIDADO' ? `<div style="margin-top:12px; padding:12px; background:#FEE2E2; border:1px solid #FCA5A5; border-radius:8px; color:#991B1B;"><strong>Ticket Invalidado por el Usuario:</strong> Esta solicitud fue desistida por el solicitante y ya no continuará en atención.</div>` : ''}
-            ${t.solutionSummary ? `<div style="margin-top:14px; padding:14px; background:#DCFCE7; border:1px solid #86EFAC; border-radius:10px; color:#14532D;"><strong>✅ Solución Técnica Registrada:</strong> ${t.solutionSummary}</div>` : ''}
+            <p><strong>Solicitante:</strong> ${escapeHtml(t.requesterName)} (${escapeHtml(t.requesterEmail)}) &nbsp;|&nbsp; <strong>Ubicación:</strong> ${escapeHtml(t.location)}</p>
+            <p style="margin-top:6px;"><strong>Descripción:</strong> ${escapeHtml(t.description)}</p>
+            <p style="margin-top:6px;"><strong>Clasificación:</strong> ${escapeHtml(t.category)} › ${escapeHtml(t.subcategory)} &nbsp;|&nbsp; <strong>Responsable actual:</strong> ${escapeHtml(t.assignedJpName)}</p>
+            ${t.statusCode === 'INVALIDADO' ? `<div style="margin-top:12px; padding:12px; background:#FEE2E2; border:1px solid #FCA5A5; border-radius:8px; color:#991B1B;"><strong>Ticket Invalidado por el Usuario:</strong> Esta solicitud fue desistida por el solicitante.</div>` : ''}
+            ${t.solutionSummary ? `<div style="margin-top:14px; padding:14px; background:#DCFCE7; border:1px solid #86EFAC; border-radius:10px; color:#14532D;"><strong>✅ Solución Técnica Aplicada:</strong> ${escapeHtml(t.solutionSummary)}</div>` : ''}
           </div>
           ${actionsHtml}
           <details class="collapsible-card" open>
             <summary>
-              <div class="summary-title">🕒 Historial Cronológico de Seguimiento (${(t.history || []).length})</div>
+              <div class="summary-title">🕒 Historial Cronológico de Avances y Seguimiento (${(t.history || []).length})</div>
               <div class="summary-right"><span class="chevron-icon">▼</span></div>
             </summary>
             <div class="collapsible-body">
@@ -1453,77 +1758,168 @@
       }
 
       if (STATE.activeTab === 'usuarios' && u.role === 'admin_general') {
-        titleEl.textContent = 'Gestión del Equipo Técnico y Administradores (JP y OTI)';
-        const teamUsers = (STATE.users || []).filter(usr => usr.role === 'admin_general' || usr.role === 'jefe_practicas');
-        const rows = teamUsers.length > 0
-          ? teamUsers.map(usr => {
-              const isGoogle = usr.auth_provider === 'google' || !!usr.google_sub;
-              const authBadge = isGoogle
-                ? `<span class="badge" style="background:#EBF2FF; color:#06285C; border:1px solid #A8C7FA; font-weight:700;">Google Workspace</span>`
-                : `<span class="badge b-BAJA">Pre-registrado</span>`;
+        titleEl.textContent = 'Gestión de Usuarios, Personal y Continuidad Operativa';
+        const staffRoles = ['decano', 'admin_general', 'soporte', 'admin_redes', 'jefe_practicas'];
+        const teamUsers = (STATE.users || []).filter(usr => staffRoles.includes(usr.role));
+        const solicitanteUsers = (STATE.users || []).filter(usr => usr.role === 'solicitante');
+        const activeSupportUsers = (STATE.users || []).filter(usr => usr.role === 'soporte' && usr.isActive);
 
-              const emailVerifiedBadge = usr.email_verified || usr.emailConfirmed
-                ? `<span style="font-size:11px; color:#16A34A; font-weight:700;">✓ Verificado</span>`
-                : `<span style="font-size:11px; color:#D97706; font-weight:700;">Pendiente</span>`;
+        const buildUserRows = (list) => {
+          if (!list || list.length === 0) {
+            return '<tr><td colspan="7" style="text-align:center; padding:22px; color:#64748B;">No hay usuarios registrados en este grupo.</td></tr>';
+          }
+          return list.map(usr => {
+            const isGoogle = usr.auth_provider === 'google' || !!usr.google_sub;
+            const authBadge = isGoogle
+              ? `<span class="badge" style="background:#EBF2FF; color:#06285C; border:1px solid #A8C7FA; font-weight:700;">Google Workspace</span>`
+              : `<span class="badge b-BAJA">Pre-registrado</span>`;
 
-              const lastLogin = usr.last_login_at || 'Sin ingresos aún';
+            const emailVerifiedBadge = usr.email_verified || usr.emailConfirmed
+              ? `<span style="font-size:11px; color:#16A34A; font-weight:700;">✓ Verificado</span>`
+              : `<span style="font-size:11px; color:#D97706; font-weight:700;">Pendiente</span>`;
 
-              const isPendingFirstLogin = !usr.last_login_at && (usr.fullName === usr.email.split('@')[0].toUpperCase() || usr.fullName === usr.email.split('@')[0]);
-              const displayNameHtml = isPendingFirstLogin
-                ? `<div><strong style="color:#B45309;">${usr.fullName}</strong> <span style="font-size:11px; background:#FEF3C7; color:#92400E; padding:2px 6px; border-radius:4px; font-weight:600;">(Pendiente 1er Login Google)</span><div style="font-size:11.5px; color:#64748B;">Se actualizará automáticamente con su nombre real al ingresar</div></div>`
-                : `<div><strong>${usr.fullName}</strong></div>`;
+            const lastLogin = usr.last_login_at || 'Sin ingresos aún';
+            const isPendingFirstLogin = !usr.last_login_at && (usr.fullName === usr.email.split('@')[0].toUpperCase() || usr.fullName === usr.email.split('@')[0]);
+            const displayNameHtml = isPendingFirstLogin
+              ? `<div><strong style="color:#B45309;">${escapeHtml(usr.fullName)}</strong> <span style="font-size:11px; background:#FEF3C7; color:#92400E; padding:2px 6px; border-radius:4px; font-weight:600;">(Pendiente 1er Login Google)</span><div style="font-size:11.5px; color:#64748B;">Se actualizará automáticamente al ingresar</div></div>`
+              : `<div><strong>${escapeHtml(usr.fullName)}</strong></div>`;
 
-              return `
-                <tr>
-                  <td>${displayNameHtml}</td>
-                  <td>${usr.email}<div>${emailVerifiedBadge}</div></td>
-                  <td>${authBadge}</td>
-                  <td>
-                    <select class="form-input" style="padding:5px 8px; font-size:12px; height:auto; min-width:140px;" onchange="changeUserRole('${usr.id}', this.value)" ${usr.id === u.id ? 'title="No puede cambiar su propio rol de administrador"' : ''}>
-                      <option value="jefe_practicas" ${usr.role === 'jefe_practicas' ? 'selected' : ''}>Jefe de Prácticas (JP)</option>
-                      <option value="admin_general" ${usr.role === 'admin_general' ? 'selected' : ''}>Administrador General</option>
-                      <option value="solicitante" style="color:#DC2626; font-weight:bold;">Remover (Hacer Solicitante)</option>
-                    </select>
-                  </td>
-                  <td><span style="font-size:12px; color:#475569;">${lastLogin}</span></td>
-                  <td><span class="badge ${usr.isActive ? 'b-RESUELTO' : 'b-CRITICA'}">${usr.isActive ? 'Activo' : 'Deshabilitado'}</span></td>
-                  <td>
-                    ${usr.id !== u.id ? `<button class="btn btn-outline" style="padding:5px 10px; font-size:11.5px;" onclick="toggleUser('${usr.id}')">${usr.isActive ? 'Deshabilitar' : 'Habilitar'}</button>` : '<span style="font-size:11.5px; color:#64748B; font-weight:700;">Sesión Activa</span>'}
-                  </td>
-                </tr>
-              `;
-            }).join('')
-          : '<tr><td colspan="7" style="text-align:center; padding:24px; color:#64748B;">No hay integrantes en el equipo asignados aún.</td></tr>';
+            const isSelf = String(usr.id) === String(u.id);
+            return `
+              <tr>
+                <td>${displayNameHtml}</td>
+                <td>${escapeHtml(usr.email)}<div>${emailVerifiedBadge}</div></td>
+                <td>${authBadge}</td>
+                <td>
+                  <select class="form-input" style="padding:5px 8px; font-size:12px; height:auto; min-width:195px;" onchange="changeUserRole('${usr.id}', this.value, '${usr.role}')" ${isSelf ? 'disabled title="No puede modificar su propio rol"' : ''}>
+                    <option value="soporte" ${usr.role === 'soporte' ? 'selected' : ''}>Responsable de Soporte Tecnológico</option>
+                    <option value="admin_redes" ${usr.role === 'admin_redes' ? 'selected' : ''}>Administrador de Redes</option>
+                    <option value="jefe_practicas" ${usr.role === 'jefe_practicas' ? 'selected' : ''}>Jefe de Prácticas (JP)</option>
+                    <option value="decano" ${usr.role === 'decano' ? 'selected' : ''}>Decano (Supervisión - Solo lectura)</option>
+                    <option value="admin_general" ${usr.role === 'admin_general' ? 'selected' : ''}>Director de Escuela – Admin. General</option>
+                    <option value="solicitante" ${usr.role === 'solicitante' ? 'selected' : ''} style="color:#DC2626; font-weight:bold;">Solicitante Universitario (Retirar permisos)</option>
+                  </select>
+                </td>
+                <td><span style="font-size:12px; color:#475569;">${escapeHtml(lastLogin)}</span></td>
+                <td><span class="badge ${usr.isActive ? 'b-RESUELTO' : 'b-CRITICA'}">${usr.isActive ? 'Activo' : 'Deshabilitado'}</span></td>
+                <td>
+                  ${!isSelf ? `<button class="btn btn-outline" style="padding:5px 10px; font-size:11.5px;" onclick="toggleUser('${usr.id}')">${usr.isActive ? 'Deshabilitar' : 'Habilitar'}</button>` : '<span style="font-size:11.5px; color:#64748B; font-weight:700;">Sesión Activa</span>'}
+                </td>
+              </tr>
+            `;
+          }).join('');
+        };
+
+        const supportOptionsHtml = activeSupportUsers.length > 0
+          ? activeSupportUsers.map(s => `<option value="${s.id}">${escapeHtml(s.fullName)} (${escapeHtml(s.email)})</option>`).join('')
+          : '<option value="">-- No hay un Responsable de Soporte activo actualmente --</option>';
+
+        const emailSuggestions = (STATE.users || [])
+          .filter(x => x.role !== 'admin_general' && x.role !== 'soporte')
+          .map(x => `<option value="${escapeHtml(x.email)}">${escapeHtml(x.fullName)} (${escapeHtml(x.roleLabel)})</option>`).join('');
 
         container.innerHTML = `
-          <div class="card" style="margin-bottom:20px;">
-            <div class="card-head"><h3>Agregar Integrante al Equipo Técnico o Administrativo</h3></div>
-            <form class="form-inline-3" onsubmit="return createOrAssignUser(event)" style="display:grid; grid-template-columns: 2fr 1.5fr auto; gap:16px; align-items:end;">
-              <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label">Correo Institucional UNDC *</label>
-                <input type="email" id="new-user-email" class="form-input" placeholder="ejemplo@undc.edu.pe" required />
+          <div class="grid-2" style="align-items:start;">
+            <div class="card">
+              <div class="card-head">
+                <h3>Preasignar Rol / Registrar Personal</h3>
+                <span class="badge b-BAJA">Correo @undc.edu.pe</span>
               </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label">Rol a Asignar *</label>
-                <select id="new-user-role" class="form-input" required>
-                  <option value="jefe_practicas">Jefe de Prácticas (JP)</option>
-                  <option value="admin_general">Administrador General</option>
-                </select>
+              <form onsubmit="return createOrAssignUser(event)">
+                <div class="form-group">
+                  <label class="form-label">Correo Institucional UNDC *</label>
+                  <input type="email" id="new-user-email" class="form-input" placeholder="ejemplo@undc.edu.pe" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Rol Institucional a Asignar *</label>
+                  <select id="new-user-role" class="form-input" onchange="togglePrivilegedNotice()" required>
+                    <option value="soporte">Responsable de Soporte Tecnológico</option>
+                    <option value="admin_redes">Administrador de Redes</option>
+                    <option value="jefe_practicas" selected>Jefe de Prácticas (JP)</option>
+                    <option value="decano">Decano (Supervisor institucional — Solo lectura)</option>
+                    <option value="admin_general">Director de Escuela – Administrador General</option>
+                  </select>
+                </div>
+                <div id="priv-role-box" class="hidden" style="background:#FEF3C7; border:1px solid #F59E0B; border-radius:8px; padding:10px 12px; margin-bottom:12px;">
+                  <div style="font-size:12px; font-weight:700; color:#92400E; margin-bottom:6px;">⚠️ Procedimiento controlado para rol privilegiado</div>
+                  <label style="display:flex; gap:8px; align-items:flex-start; font-size:12px; color:#78350F; cursor:pointer; margin-bottom:8px;">
+                    <input type="checkbox" id="new-user-confirm-priv" style="margin-top:2px;" />
+                    <span>Confirmo que esta designación cuenta con autorización institucional y quedará auditada.</span>
+                  </label>
+                  <input id="new-user-justification" class="form-input" style="font-size:12px;" placeholder="Documento o sustento de designación (Ej. Resolución / Memorando)" />
+                </div>
+                <button type="submit" class="btn btn-blue" style="width:100%;">+ Asignar Rol y Permisos</button>
+              </form>
+            </div>
+
+            <div class="card" style="border-left:4px solid #D97706;">
+              <div class="card-head">
+                <h3>🔄 Sustitución Controlada de Soporte</h3>
+                <span class="badge b-ALTA">Continuidad Operativa</span>
               </div>
-              <button type="submit" class="btn btn-blue" style="height:42px; white-space:nowrap;">+ Asignar Rol y Permisos</button>
-            </form>
+              <p style="font-size:12.5px; color:#475569; margin-bottom:12px;">
+                Sustituya al Responsable de Soporte sin perder historial ni dejar incidencias abiertas sin atención. Las tareas de JP/Redes y los tickets resueltos se conservan intactos.
+              </p>
+              <form onsubmit="return submitSubstituteSupport(event)">
+                <div class="form-group">
+                  <label class="form-label">Responsable de Soporte Saliente *</label>
+                  <select id="sub-outgoing" class="form-input" required>${supportOptionsHtml}</select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Correo del Nuevo Responsable de Soporte *</label>
+                  <input type="email" id="sub-incoming-email" list="undc-user-emails" class="form-input" placeholder="nuevo.soporte@undc.edu.pe" required />
+                  <datalist id="undc-user-emails">${emailSuggestions}</datalist>
+                </div>
+                <div class="grid-2" style="margin-bottom:0;">
+                  <div class="form-group">
+                    <label class="form-label">Incidencias abiertas directas</label>
+                    <select id="sub-transfer-mode" class="form-input">
+                      <option value="transfer" selected>Transferir al nuevo Responsable</option>
+                      <option value="queue">Devolver a bandeja para reasignación</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Acción sobre el saliente</label>
+                    <select id="sub-outgoing-action" class="form-input">
+                      <option value="solicitante" selected>Pasar a Solicitante (conservar cuenta)</option>
+                      <option value="disable">Retirar rol y deshabilitar cuenta</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Motivo de la sustitución (Auditoría)</label>
+                  <input id="sub-reason" class="form-input" placeholder="Ej. Cambio de personal / Término de periodo / Ausencia" />
+                </div>
+                <button type="submit" class="btn btn-action" style="width:100%;" ${activeSupportUsers.length === 0 ? 'disabled' : ''}>Confirmar Sustitución de Soporte</button>
+              </form>
+            </div>
           </div>
 
           <details class="collapsible-card" open>
             <summary>
-              <div class="summary-title">👥 Personal Técnico y Administrativo Habilitado (${teamUsers.length})</div>
+              <div class="summary-title">👥 Personal Institucional y Técnico con Roles Asignados (${teamUsers.length})</div>
               <div class="summary-right"><span class="chevron-icon">▼</span></div>
             </summary>
             <div class="collapsible-body">
               <div class="table-wrap">
                 <table class="table">
                   <thead><tr><th>Usuario</th><th>Correo Institucional</th><th>Acceso</th><th>Rol Asignado</th><th>Último Acceso</th><th>Estado</th><th>Acción</th></tr></thead>
-                  <tbody>${rows}</tbody>
+                  <tbody>${buildUserRows(teamUsers)}</tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+
+          <details class="collapsible-card">
+            <summary>
+              <div class="summary-title">🎓 Comunidad Universitaria — Solicitantes Registrados (${solicitanteUsers.length})</div>
+              <div class="summary-right"><span class="badge b-BAJA">Desplegable</span><span class="chevron-icon">▼</span></div>
+            </summary>
+            <div class="collapsible-body">
+              <div class="table-wrap">
+                <table class="table">
+                  <thead><tr><th>Usuario</th><th>Correo Institucional</th><th>Acceso</th><th>Rol Asignado</th><th>Último Acceso</th><th>Estado</th><th>Acción</th></tr></thead>
+                  <tbody>${buildUserRows(solicitanteUsers)}</tbody>
                 </table>
               </div>
             </div>
@@ -1532,8 +1928,11 @@
         return;
       }
 
-      if (STATE.activeTab === 'reportes' && u.role === 'admin_general') {
-        titleEl.textContent = 'Reportes Ejecutivos y Exportación a Excel';
+      if (STATE.activeTab === 'reportes' && (u.role === 'admin_general' || u.role === 'decano' || u.role === 'soporte')) {
+        const canExport = (u.role === 'admin_general' || u.role === 'soporte');
+        titleEl.textContent = u.role === 'decano'
+          ? 'Reportes Institucionales (Solo Lectura)'
+          : (u.role === 'soporte' ? 'Reportes Operativos y Exportación a Excel' : 'Reportes Ejecutivos y Exportación a Excel');
 
         const total = STATE.tickets.length;
         const resueltos = STATE.tickets.filter(t => t.statusCode === 'CERRADO').length;
@@ -1541,43 +1940,8 @@
         const invalidados = STATE.tickets.filter(t => t.statusCode === 'INVALIDADO').length;
         const tasaResolucion = total > 0 ? Math.round((resueltos / total) * 100) : 0;
 
-        // Filtrado multicriterio de reportes (estado, tipo de ambiente, ambiente específico, categoría, búsqueda)
-        const filteredTickets = STATE.tickets.filter(t => {
-          if (STATE.reportFilterStatus === 'RESUELTOS' && t.statusCode !== 'CERRADO') return false;
-          if (STATE.reportFilterStatus === 'ACTIVOS' && (t.statusCode === 'CERRADO' || t.statusCode === 'INVALIDADO')) return false;
-          if (STATE.reportFilterStatus === 'INVALIDADOS' && t.statusCode !== 'INVALIDADO') return false;
+        const filteredTickets = getFilteredTickets(STATE.tickets);
 
-          const loc = (t.location || '').toLowerCase();
-          if (STATE.reportFilterLocationType && STATE.reportFilterLocationType !== 'TODOS') {
-            if (STATE.reportFilterLocationType === 'Laboratorio' && !loc.includes('laboratorio') && !loc.includes('lab')) return false;
-            if (STATE.reportFilterLocationType === 'Aula' && !loc.includes('aula') && !loc.includes('salón') && !loc.includes('salon')) return false;
-            if (STATE.reportFilterLocationType === 'Oficina' && !loc.includes('oficina') && !loc.includes('posgrado') && !loc.includes('departamento') && !loc.includes('facultad') && !loc.includes('escuela') && !loc.includes('investigación')) return false;
-          }
-
-          if (STATE.reportFilterLocationSpecific && STATE.reportFilterLocationSpecific !== 'TODOS') {
-            const spec = STATE.reportFilterLocationSpecific.toLowerCase();
-            if (!loc.includes(spec)) return false;
-          }
-
-          if (STATE.reportFilterCategory && STATE.reportFilterCategory !== 'TODOS') {
-            if ((t.category || '') !== STATE.reportFilterCategory) return false;
-          }
-
-          if (STATE.reportSearchQuery) {
-            const q = STATE.reportSearchQuery.toLowerCase();
-            const match = (t.code || '').toLowerCase().includes(q) ||
-                          (t.title || '').toLowerCase().includes(q) ||
-                          (t.requesterName || '').toLowerCase().includes(q) ||
-                          (t.location || '').toLowerCase().includes(q) ||
-                          (t.category || '').toLowerCase().includes(q) ||
-                          (t.subcategory || '').toLowerCase().includes(q) ||
-                          (t.assignedJpName || '').toLowerCase().includes(q);
-            if (!match) return false;
-          }
-          return true;
-        });
-
-        // Opciones dinámicas para ambientes específicos según el tipo seleccionado
         const specificOptions = STATE.reportFilterLocationType === 'Aula'
           ? ['Aula 1', 'Aula 2', 'Aula 3', 'Aula 4', 'Aula 5']
           : (STATE.reportFilterLocationType === 'Laboratorio'
@@ -1595,8 +1959,16 @@
           `
           : '';
 
-        const catOptions = (STATE.catalogs.categories || []).map(c => 
-          `<option value="${c.name}" ${STATE.reportFilterCategory === c.name ? 'selected' : ''}>${c.name}</option>`
+        const catOptions = (STATE.catalogs.categories || []).map(c =>
+          `<option value="${escapeHtml(c.name)}" ${STATE.reportFilterCategory === c.name ? 'selected' : ''}>${escapeHtml(c.name)}</option>`
+        ).join('');
+
+        const assigneeMap = new Map();
+        STATE.tickets.forEach(t => {
+          if (t.assignedJpId) assigneeMap.set(String(t.assignedJpId), t.assignedJpName);
+        });
+        const assigneeOpts = Array.from(assigneeMap.entries()).map(([id, name]) =>
+          `<option value="${escapeHtml(id)}" ${String(STATE.reportFilterAssignee) === String(id) ? 'selected' : ''}>${escapeHtml(name)}</option>`
         ).join('');
 
         const rows = filteredTickets.length > 0
@@ -1630,32 +2002,36 @@
           <div class="filter-toolbar" style="flex-direction:column; align-items:stretch; gap:12px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
               <div>
-                <strong style="font-size:14px; color:#001C45;">⚙️ Filtros Avanzados para Reporte y Descarga</strong>
-                <p style="font-size:12px; color:#64748B; margin:2px 0 0;">Filtra por ambiente (laboratorios, aulas, oficinas), categoría o estado antes de exportar.</p>
+                <strong style="font-size:14px; color:#001C45;">⚙️ Filtros de Consulta de Reportes</strong>
+                <p style="font-size:12px; color:#64748B; margin:2px 0 0;">Filtra por ambiente (laboratorios, aulas, oficinas), categoría, responsable o estado.</p>
               </div>
-              <button class="btn btn-green" onclick="exportExcelReport()" style="box-shadow: 0 4px 12px rgba(0,155,96,0.25); white-space:nowrap;">
-                📊 &nbsp;Descargar Excel de Resultados Filtrados (${filteredTickets.length})
-              </button>
+              ${canExport
+                ? `<button class="btn btn-green" onclick="exportExcelReport()" style="box-shadow: 0 4px 12px rgba(0,155,96,0.25); white-space:nowrap;">
+                    📊 &nbsp;Descargar Excel de Resultados Filtrados (${filteredTickets.length})
+                   </button>`
+                : `<span class="badge" style="background:#FEF3C7; color:#92400E; border:1px solid #F59E0B; padding:7px 12px;">👁️ Consulta institucional de solo lectura (Exportación no habilitada)</span>`}
             </div>
 
             <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; background:#FFFFFF; padding:12px; border:1px solid #E2E8F0; border-radius:8px;">
               <div style="display:flex; flex-direction:column; gap:4px;">
                 <label style="font-size:11px; font-weight:700; color:#475569; text-transform:uppercase;">Estado:</label>
-                <select class="form-input" style="width:auto; min-width:160px; padding:7px 10px;" onchange="STATE.reportFilterStatus=this.value; renderMainView();">
-                  <option value="TODOS" ${STATE.reportFilterStatus === 'TODOS' ? 'selected' : ''}>📋 Todos los estados (${total})</option>
+                <select class="form-input" style="width:auto; min-width:155px; padding:7px 10px;" onchange="STATE.reportFilterStatus=this.value; renderMainView();">
+                  <option value="TODOS" ${STATE.reportFilterStatus === 'TODOS' ? 'selected' : ''}>📋 Todos (${total})</option>
                   <option value="RESUELTOS" ${STATE.reportFilterStatus === 'RESUELTOS' ? 'selected' : ''}>✅ Solo Resueltos (${resueltos})</option>
                   <option value="ACTIVOS" ${STATE.reportFilterStatus === 'ACTIVOS' ? 'selected' : ''}>⏳ En Proceso / Pendientes (${enProceso})</option>
+                  <option value="DERIVADO_JP" ${STATE.reportFilterStatus === 'DERIVADO_JP' ? 'selected' : ''}>👨‍💻 Derivado a JP</option>
+                  <option value="DERIVADO_REDES" ${STATE.reportFilterStatus === 'DERIVADO_REDES' ? 'selected' : ''}>🌐 Derivado a Redes</option>
                   <option value="INVALIDADOS" ${STATE.reportFilterStatus === 'INVALIDADOS' ? 'selected' : ''}>🚫 Invalidados (${invalidados})</option>
                 </select>
               </div>
 
               <div style="display:flex; flex-direction:column; gap:4px;">
-                <label style="font-size:11px; font-weight:700; color:#475569; text-transform:uppercase;">Tipo de Ambiente / Área:</label>
-                <select class="form-input" style="width:auto; min-width:160px; padding:7px 10px;" onchange="STATE.reportFilterLocationType=this.value; STATE.reportFilterLocationSpecific='TODOS'; renderMainView();">
+                <label style="font-size:11px; font-weight:700; color:#475569; text-transform:uppercase;">Tipo de Ambiente:</label>
+                <select class="form-input" style="width:auto; min-width:155px; padding:7px 10px;" onchange="STATE.reportFilterLocationType=this.value; STATE.reportFilterLocationSpecific='TODOS'; renderMainView();">
                   <option value="TODOS" ${STATE.reportFilterLocationType === 'TODOS' ? 'selected' : ''}>🏢 Todas las Ubicaciones</option>
                   <option value="Laboratorio" ${STATE.reportFilterLocationType === 'Laboratorio' ? 'selected' : ''}>🔬 Solo Laboratorios</option>
                   <option value="Aula" ${STATE.reportFilterLocationType === 'Aula' ? 'selected' : ''}>🎓 Solo Aulas / Salones</option>
-                  <option value="Oficina" ${STATE.reportFilterLocationType === 'Oficina' ? 'selected' : ''}>🏛️ Solo Oficinas Administrativas</option>
+                  <option value="Oficina" ${STATE.reportFilterLocationType === 'Oficina' ? 'selected' : ''}>🏛️ Solo Oficinas</option>
                 </select>
               </div>
 
@@ -1668,21 +2044,27 @@
 
               <div style="display:flex; flex-direction:column; gap:4px;">
                 <label style="font-size:11px; font-weight:700; color:#475569; text-transform:uppercase;">Categoría:</label>
-                <select class="form-input" style="width:auto; min-width:160px; padding:7px 10px;" onchange="STATE.reportFilterCategory=this.value; renderMainView();">
+                <select class="form-input" style="width:auto; min-width:155px; padding:7px 10px;" onchange="STATE.reportFilterCategory=this.value; renderMainView();">
                   <option value="TODOS" ${STATE.reportFilterCategory === 'TODOS' ? 'selected' : ''}>📁 Todas las Categorías</option>
                   ${catOptions}
                 </select>
               </div>
 
-              <div style="display:flex; flex-direction:column; gap:4px; flex:1; min-width:200px;">
+              <div style="display:flex; flex-direction:column; gap:4px;">
+                <label style="font-size:11px; font-weight:700; color:#475569; text-transform:uppercase;">Responsable:</label>
+                <select class="form-input" style="width:auto; min-width:155px; padding:7px 10px;" onchange="STATE.reportFilterAssignee=this.value; renderMainView();">
+                  <option value="TODOS" ${STATE.reportFilterAssignee === 'TODOS' ? 'selected' : ''}>👤 Todos los responsables</option>
+                  ${assigneeOpts}
+                </select>
+              </div>
+
+              <div style="display:flex; flex-direction:column; gap:4px; flex:1; min-width:180px;">
                 <label style="font-size:11px; font-weight:700; color:#475569; text-transform:uppercase;">Búsqueda libre:</label>
-                <input type="search" class="form-input" style="padding:7px 12px; width:100%;" placeholder="🔍 Buscar por código, título, solicitante, JP..." value="${STATE.reportSearchQuery}" oninput="STATE.reportSearchQuery=this.value; renderMainView();" />
+                <input type="search" class="form-input" style="padding:7px 12px; width:100%;" placeholder="🔍 Código, título, solicitante..." value="${escapeHtml(STATE.reportSearchQuery)}" oninput="STATE.reportSearchQuery=this.value; renderMainView();" />
               </div>
 
               <div style="display:flex; align-items:flex-end; padding-bottom:2px;">
-                <button type="button" class="btn btn-outline" style="padding:7px 12px; font-size:12px;" onclick="STATE.reportFilterStatus='TODOS'; STATE.reportFilterLocationType='TODOS'; STATE.reportFilterLocationSpecific='TODOS'; STATE.reportFilterCategory='TODOS'; STATE.reportSearchQuery=''; renderMainView();" title="Limpiar todos los filtros">
-                  Limpiar Filtros
-                </button>
+                <button type="button" class="btn btn-outline" style="padding:7px 12px; font-size:12px;" onclick="resetReportFilters()">Limpiar Filtros</button>
               </div>
             </div>
           </div>
@@ -1708,41 +2090,76 @@
         return;
       }
 
-      if (STATE.activeTab === 'configuracion' && u.role === 'admin_general') {
-        titleEl.textContent = 'Registro de Entrada y Accesos Institucionales';
-        const auditLogs = STATE.auditLogs || [];
-        const auditRows = auditLogs.length > 0
-          ? auditLogs.map(a => `
-              <tr>
-                <td style="white-space:nowrap;">${a.createdAt}</td>
-                <td><strong>${a.userName}</strong></td>
-                <td><span class="badge b-MEDIA">${a.userRole}</span></td>
-                <td><code>${a.affectedRecord || '-'}</code></td>
-              </tr>
-            `).join('')
-          : '<tr><td colspan="4" style="text-align:center; color:#6B7280; padding:24px;">No hay registros de entrada actualmente.</td></tr>';
+      if (STATE.activeTab === 'configuracion' && (u.role === 'admin_general' || u.role === 'decano')) {
+        const canExportAudit = (u.role === 'admin_general');
+        titleEl.textContent = u.role === 'decano'
+          ? 'Registro de Entrada y Auditoría Institucional (Solo Lectura)'
+          : 'Registro de Entrada y Bitácora de Auditoría';
+
+        const allLogs = STATE.auditLogs || [];
+        const filteredLogs = allLogs.filter(a => {
+          const act = (a.action || '').toUpperCase();
+          if (STATE.auditFilterType === 'ROLES' && !act.includes('ROL') && !act.includes('SUSTITUCION') && !act.includes('USUARIO')) return false;
+          if (STATE.auditFilterType === 'ASIGNACIONES' && !act.includes('ASIGNACION') && !act.includes('DERIVACION') && !act.includes('TOMA') && !act.includes('SUSTITUCION')) return false;
+          if (STATE.auditFilterType === 'ACCESOS' && !act.includes('LOGIN') && !act.includes('SESION') && !act.includes('DENEGADO')) return false;
+          if (STATE.auditSearchQuery) {
+            const q = STATE.auditSearchQuery.toLowerCase();
+            const m = (a.userName || '').toLowerCase().includes(q) ||
+                      (a.action || '').toLowerCase().includes(q) ||
+                      (a.affectedRecord || '').toLowerCase().includes(q) ||
+                      (a.detail || '').toLowerCase().includes(q);
+            if (!m) return false;
+          }
+          return true;
+        });
+
+        const auditRows = filteredLogs.length > 0
+          ? filteredLogs.map(a => {
+              const changeStr = (a.previousValue || a.newValue)
+                ? `<div style="font-size:11.5px; color:#0F172A; margin-top:3px;"><code>${escapeHtml(a.previousValue || '—')}</code> → <code>${escapeHtml(a.newValue || '—')}</code></div>`
+                : '';
+              return `
+                <tr>
+                  <td style="white-space:nowrap; font-size:12px;">${escapeHtml(a.createdAt)}</td>
+                  <td><strong>${escapeHtml(a.userName)}</strong></td>
+                  <td><span class="badge b-MEDIA">${escapeHtml(getRoleDisplayName(a.userRole))}</span></td>
+                  <td><span class="badge b-BAJA">${escapeHtml(a.action)}</span></td>
+                  <td><code>${escapeHtml(a.affectedRecord || '-')}</code></td>
+                  <td style="font-size:12px; color:#334155;">${escapeHtml(a.detail || '-')}${changeStr}</td>
+                </tr>
+              `;
+            }).join('')
+          : '<tr><td colspan="6" style="text-align:center; color:#6B7280; padding:24px;">No hay registros que coincidan con el filtro seleccionado.</td></tr>';
 
         container.innerHTML = `
-          <div class="filter-toolbar">
-            <div>
-              <h3 style="color:#001C45; font-size:15px; font-weight:800;">Bitácora de Registro de Entrada al Sistema</h3>
-              <p style="color:#6B7280; font-size:12.5px; margin:0;">Historial cronológico de entradas y acciones en la plataforma TIDESK UNDC.</p>
+          <div class="filter-toolbar" style="flex-direction:column; align-items:stretch; gap:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+              <div>
+                <h3 style="color:#001C45; font-size:15px; font-weight:800;">Bitácora Institucional Inmutable (Auditoría y Accesos)</h3>
+                <p style="color:#6B7280; font-size:12.5px; margin:0;">Los registros históricos se conservan permanentemente y no pueden ser eliminados ni modificados.</p>
+              </div>
+              <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                ${canExportAudit
+                  ? `<button class="btn btn-green" onclick="exportAuditExcel()">📊 &nbsp;Exportar Auditoría a Excel (.xls)</button>`
+                  : `<span class="badge" style="background:#FEF3C7; color:#92400E; border:1px solid #F59E0B; padding:7px 12px;">👁️ Consulta de solo lectura</span>`}
+              </div>
             </div>
-            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-              <button class="btn btn-green" onclick="exportAuditExcel()">
-                📊 &nbsp;Exportar a Excel (.xls)
-              </button>
-              <button class="btn btn-red" onclick="clearAuditLog()">
-                🗑️ &nbsp;Limpiar Registros
-              </button>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+              <select class="form-input" style="width:auto; min-width:210px; padding:7px 10px;" onchange="STATE.auditFilterType=this.value; renderMainView();">
+                <option value="TODOS" ${STATE.auditFilterType === 'TODOS' ? 'selected' : ''}>📋 Todos los eventos (${allLogs.length})</option>
+                <option value="ROLES" ${STATE.auditFilterType === 'ROLES' ? 'selected' : ''}>👥 Cambios de roles y sustituciones</option>
+                <option value="ASIGNACIONES" ${STATE.auditFilterType === 'ASIGNACIONES' ? 'selected' : ''}>🔄 Asignaciones y derivaciones</option>
+                <option value="ACCESOS" ${STATE.auditFilterType === 'ACCESOS' ? 'selected' : ''}>🔐 Accesos e intentos denegados</option>
+              </select>
+              <input type="search" class="form-input" style="flex:1; min-width:200px; padding:7px 10px;" placeholder="🔍 Buscar por usuario, acción, ticket o detalle..." value="${escapeHtml(STATE.auditSearchQuery)}" oninput="STATE.auditSearchQuery=this.value; renderMainView();" />
             </div>
           </div>
 
           <details class="collapsible-card" open>
             <summary>
-              <div class="summary-title">📋 Listado de Registros de Entrada (${auditLogs.length})</div>
+              <div class="summary-title">📋 Registros de Auditoría (${filteredLogs.length})</div>
               <div class="summary-right">
-                <span class="badge b-BAJA">Desplegable</span>
+                <span class="badge b-RESUELTO">🔒 Inmutable</span>
                 <span class="chevron-icon">▼</span>
               </div>
             </summary>
@@ -1751,10 +2168,12 @@
                 <table class="table">
                   <thead>
                     <tr>
-                      <th style="width:180px;">Fecha y Hora</th>
-                      <th>Quién Entra / Usuario</th>
-                      <th style="width:140px;">Rol</th>
-                      <th>Registro Afectado</th>
+                      <th style="width:155px;">Fecha y Hora</th>
+                      <th>Usuario Responsable</th>
+                      <th style="width:160px;">Rol</th>
+                      <th>Acción</th>
+                      <th>Elemento Afectado</th>
+                      <th>Detalle / Cambio</th>
                     </tr>
                   </thead>
                   <tbody>${auditRows}</tbody>
@@ -1767,12 +2186,13 @@
       }
 
       if (STATE.activeTab === 'perfil') {
-        titleEl.textContent = 'Mi Perfil';
+        const isDecano = u.role === 'decano';
+        titleEl.textContent = isDecano ? 'Mi Perfil (Solo Lectura)' : 'Mi Perfil';
         const listTab = u.role === 'solicitante' ? 'sol-lista' : 'solicitudes';
 
         const largeAvatar = u.profile_picture
-          ? `<img src="${u.profile_picture}" alt="${u.fullName}" style="width:72px; height:72px; border-radius:50%; object-fit:cover; border:3px solid #FFD21E; box-shadow:0 4px 12px rgba(0,0,0,0.25);" />`
-          : `<div style="width:72px; height:72px; border-radius:50%; background:#001C45; color:#FFD21E; border:3px solid #FFD21E; display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:900;">${u.fullName.slice(0, 2).toUpperCase()}</div>`;
+          ? `<img src="${u.profile_picture}" alt="${escapeHtml(u.fullName)}" style="width:72px; height:72px; border-radius:50%; object-fit:cover; border:3px solid #FFD21E; box-shadow:0 4px 12px rgba(0,0,0,0.25);" />`
+          : `<div style="width:72px; height:72px; border-radius:50%; background:#001C45; color:#FFD21E; border:3px solid #FFD21E; display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:900;">${escapeHtml(u.fullName.slice(0, 2).toUpperCase())}</div>`;
 
         container.innerHTML = `
           <div class="welcome-hero" style="padding:22px 26px; gap:18px; flex-wrap:wrap;">
@@ -1780,49 +2200,77 @@
               ${largeAvatar}
               <div>
                 <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px;">
-                  <h2 style="margin:0; font-size:20px;">${u.fullName}</h2>
+                  <h2 style="margin:0; font-size:20px;">${escapeHtml(u.fullName)}</h2>
                   <span style="background:rgba(16,185,129,0.2); color:#6EE7B7; border:1px solid #34D399; font-size:11px; font-weight:800; padding:3px 10px; border-radius:99px;">● Activo</span>
                 </div>
-                <p style="margin:0; font-size:13.5px; color:#A8C7FA; font-weight:600;">${u.email} &nbsp;·&nbsp; <span style="color:#FFD21E;">${u.roleLabel}</span></p>
+                <p style="margin:0; font-size:13.5px; color:#A8C7FA; font-weight:600;">${escapeHtml(u.email)} &nbsp;·&nbsp; <span style="color:#FFD21E;">${escapeHtml(u.roleLabel)}</span></p>
               </div>
             </div>
             <div style="display:flex; gap:10px; flex-wrap:wrap;">
-              ${u.role === 'solicitante' ? `<button class="btn btn-yellow" onclick="setTab('sol-nuevo')">+ Nueva Solicitud</button>` : ''}
-              <button class="btn btn-outline" onclick="setTab('${listTab}')" style="background:rgba(255,255,255,0.12); color:#fff; border-color:rgba(255,255,255,0.3);">${u.role === 'solicitante' ? 'Mis Solicitudes' : 'Ver Solicitudes'}</button>
+              ${!isDecano ? `<button class="btn btn-yellow" onclick="setTab('sol-nuevo')">+ Registrar Solicitud Propia</button>` : ''}
+              ${!isDecano && u.role !== 'solicitante' ? `<button class="btn btn-outline" onclick="setTab('sol-lista')" style="background:rgba(255,255,255,0.12); color:#fff; border-color:rgba(255,255,255,0.3);">Mis Solicitudes Propias (${(STATE.myRequests || []).length})</button>` : ''}
+              <button class="btn btn-outline" onclick="setTab('${listTab}')" style="background:rgba(255,255,255,0.12); color:#fff; border-color:rgba(255,255,255,0.3);">${u.role === 'solicitante' ? 'Mis Solicitudes' : 'Ver Incidencias'}</button>
             </div>
           </div>
 
-          <div class="card" style="max-width:720px;">
+          <div class="card" style="max-width:740px;">
             <div class="card-head">
-              <h3>Datos Personales y Contacto</h3>
-              <span class="badge b-RESUELTO">Cuenta Institucional Verificada</span>
+              <h3>Datos Institucionales y Contacto</h3>
+              <span class="badge ${isDecano ? 'b-MEDIA' : 'b-RESUELTO'}">${isDecano ? '👁️ Perfil de Solo Lectura' : 'Cuenta Institucional Verificada'}</span>
             </div>
-            <form onsubmit="return updateMyProfile(event)">
+            ${isDecano ? `
               <div class="grid-2" style="margin-bottom:0;">
                 <div class="form-group">
                   <label class="form-label">Nombre Completo</label>
-                  <input class="form-input" value="${u.fullName}" disabled style="background:#F8FAFC; color:#475569;" />
+                  <input class="form-input" value="${escapeHtml(u.fullName)}" disabled style="background:#F8FAFC; color:#475569;" />
                 </div>
                 <div class="form-group">
                   <label class="form-label">Correo Institucional</label>
-                  <input class="form-input" value="${u.email}" disabled style="background:#F8FAFC; color:#475569;" />
+                  <input class="form-input" value="${escapeHtml(u.email)}" disabled style="background:#F8FAFC; color:#475569;" />
                 </div>
               </div>
               <div class="grid-2" style="margin-bottom:0;">
                 <div class="form-group">
                   <label class="form-label">Rol en TIDESK</label>
-                  <input class="form-input" value="${u.roleLabel}" disabled style="background:#F8FAFC; color:#475569;" />
+                  <input class="form-input" value="${escapeHtml(u.roleLabel)}" disabled style="background:#F8FAFC; color:#475569;" />
                 </div>
                 <div class="form-group">
                   <label class="form-label">Teléfono / Celular de Contacto</label>
-                  <input id="prof-phone" class="form-input" value="${u.phone || ''}" placeholder="Ej. 987654321" />
+                  <input class="form-input" value="${escapeHtml(u.phone || 'No registrado')}" disabled style="background:#F8FAFC; color:#475569;" />
                 </div>
               </div>
               <div style="display:flex; gap:10px; margin-top:8px; flex-wrap:wrap;">
-                <button type="submit" class="btn btn-blue">Guardar Cambios</button>
+                <button type="button" onclick="handleLogout()" class="btn btn-red">Cerrar Sesión</button>
                 <button type="button" onclick="goBackTab()" class="btn btn-outline">← Volver atrás</button>
               </div>
-            </form>
+            ` : `
+              <form onsubmit="return updateMyProfile(event)">
+                <div class="grid-2" style="margin-bottom:0;">
+                  <div class="form-group">
+                    <label class="form-label">Nombre Completo</label>
+                    <input class="form-input" value="${escapeHtml(u.fullName)}" disabled style="background:#F8FAFC; color:#475569;" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Correo Institucional</label>
+                    <input class="form-input" value="${escapeHtml(u.email)}" disabled style="background:#F8FAFC; color:#475569;" />
+                  </div>
+                </div>
+                <div class="grid-2" style="margin-bottom:0;">
+                  <div class="form-group">
+                    <label class="form-label">Rol en TIDESK</label>
+                    <input class="form-input" value="${escapeHtml(u.roleLabel)}" disabled style="background:#F8FAFC; color:#475569;" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Teléfono / Celular de Contacto</label>
+                    <input id="prof-phone" class="form-input" value="${escapeHtml(u.phone || '')}" placeholder="Ej. 987654321" />
+                  </div>
+                </div>
+                <div style="display:flex; gap:10px; margin-top:8px; flex-wrap:wrap;">
+                  <button type="submit" class="btn btn-blue">Guardar Cambios</button>
+                  <button type="button" onclick="goBackTab()" class="btn btn-outline">← Volver atrás</button>
+                </div>
+              </form>
+            `}
           </div>
         `;
       }
@@ -1947,18 +2395,41 @@
       }
     }
 
-    async function submitAssignJp(e, ticketId) {
+    function resetReportFilters() {
+      STATE.reportFilterStatus = 'TODOS';
+      STATE.reportFilterLocationType = 'TODOS';
+      STATE.reportFilterLocationSpecific = 'TODOS';
+      STATE.reportFilterCategory = 'TODOS';
+      STATE.reportFilterAssignee = 'TODOS';
+      STATE.reportSearchQuery = '';
+      renderMainView();
+    }
+
+    function togglePrivilegedNotice() {
+      const roleEl = document.getElementById('new-user-role');
+      const box = document.getElementById('priv-role-box');
+      if (!roleEl || !box) return;
+      if (roleEl.value === 'admin_general' || roleEl.value === 'decano') {
+        box.classList.remove('hidden');
+      } else {
+        box.classList.add('hidden');
+      }
+    }
+
+    async function submitAssignTech(e, ticketId) {
       e.preventDefault();
-      const jpUserId = document.getElementById('as-jp').value;
-      if (!jpUserId) {
-        toast('Debe seleccionar un Jefe de Prácticas de la lista.');
+      const selEl = document.getElementById('as-tech');
+      const assigneeUserId = selEl ? selEl.value : '';
+      if (!assigneeUserId) {
+        toast('Debe seleccionar un Jefe de Prácticas o Administrador de Redes activo.');
         return false;
       }
-      const taskInstructions = document.getElementById('as-inst').value.trim();
-      const res = await fetch('/api/tickets/assign-jp', {
+      const instEl = document.getElementById('as-inst');
+      const taskInstructions = instEl ? instEl.value.trim() : '';
+      const res = await fetch('/api/tickets/assign', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ticketId, jpUserId, taskInstructions })
+        body: JSON.stringify({ ticketId, assigneeUserId, taskInstructions })
       });
       const data = await res.json();
       toast(data.message);
@@ -1968,7 +2439,11 @@
 
     async function submitProgress(e, ticketId, finishTask) {
       if (e) e.preventDefault();
-      const content = document.getElementById('jp-prog').value;
+      const content = document.getElementById('jp-prog').value.trim();
+      if (content.length < 3) {
+        toast('Ingrese el detalle del avance o solución técnica aplicada.');
+        return false;
+      }
       const res = await fetch('/api/tickets/progress', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1984,15 +2459,30 @@
       e.preventDefault();
       const email = document.getElementById('new-user-email').value.trim();
       const role = document.getElementById('new-user-role').value;
+      const isPriv = (role === 'admin_general' || role === 'decano');
+      const confirmPrivEl = document.getElementById('new-user-confirm-priv');
+      const justEl = document.getElementById('new-user-justification');
+      const confirmPrivileged = isPriv ? !!(confirmPrivEl && confirmPrivEl.checked) : false;
+      const justification = justEl ? justEl.value.trim() : '';
+
+      if (isPriv && !confirmPrivileged) {
+        toast('Debe confirmar la autorización institucional para asignar el rol privilegiado.');
+        return false;
+      }
+
       try {
         const res = await fetch('/api/users/create', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, role })
+          body: JSON.stringify({ email, role, confirmPrivileged, justification })
         });
         const data = await res.json();
         toast(data.message);
-        document.getElementById('new-user-email').value = '';
+        if (res.ok) {
+          document.getElementById('new-user-email').value = '';
+          if (confirmPrivEl) confirmPrivEl.checked = false;
+          if (justEl) justEl.value = '';
+        }
         await loadState();
       } catch (err) {
         toast('Error al registrar usuario: ' + err.message);
@@ -2011,17 +2501,31 @@
       await loadState();
     }
 
-    async function changeUserRole(userId, newRole) {
-      const roleName = newRole === 'admin_general' ? 'Administrador General' : (newRole === 'jefe_practicas' ? 'Jefe de Prácticas (JP)' : 'Solicitante Universitario');
-      if (!confirm(`¿Desea cambiar el rol de este usuario a "${roleName}"?`)) {
-        await loadState();
-        return;
+    async function changeUserRole(userId, newRole, previousRole) {
+      const roleName = getRoleDisplayName(newRole);
+      const isPriv = (newRole === 'admin_general' || newRole === 'decano');
+      let confirmPrivileged = false;
+      let justification = '';
+
+      if (isPriv) {
+        if (!confirm(`⚠️ PROCEDIMIENTO CONTROLADO: ¿Confirma institucionalmente asignar el rol privilegiado "${roleName}" a este usuario? Esta acción quedará registrada en la auditoría.`)) {
+          await loadState();
+          return;
+        }
+        confirmPrivileged = true;
+        justification = prompt('Ingrese el documento o motivo de esta designación privilegiada (opcional):') || '';
+      } else {
+        if (!confirm(`¿Desea cambiar el rol de este usuario a "${roleName}"? Sus sesiones activas serán reevaluadas inmediatamente.`)) {
+          await loadState();
+          return;
+        }
       }
+
       try {
         const res = await fetch('/api/users/change-role', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userId, newRole })
+          body: JSON.stringify({ userId, newRole, confirmPrivileged, justification })
         });
         const data = await res.json();
         toast(data.message || 'Rol actualizado correctamente.');
@@ -2032,23 +2536,41 @@
       }
     }
 
-    async function clearAuditLog() {
-      if (!confirm('¿Está seguro de que desea limpiar todos los registros de entrada?')) return;
+    async function submitSubstituteSupport(e) {
+      e.preventDefault();
+      const outgoingUserId = document.getElementById('sub-outgoing').value;
+      const incomingEmail = document.getElementById('sub-incoming-email').value.trim();
+      const transferMode = document.getElementById('sub-transfer-mode').value;
+      const outgoingAction = document.getElementById('sub-outgoing-action').value;
+      const reason = document.getElementById('sub-reason').value.trim();
+
+      if (!outgoingUserId) {
+        toast('Seleccione al Responsable de Soporte saliente.');
+        return false;
+      }
+
+      if (!confirm(`¿Confirma la sustitución controlada del Responsable de Soporte por "${incomingEmail}"? El responsable anterior perderá sus permisos y sesiones activas de inmediato.`)) {
+        return false;
+      }
+
       try {
-        const res = await fetch('/api/audit/clear', {
+        const res = await fetch('/api/users/substitute-support', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' }
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ outgoingUserId, incomingEmail, transferMode, outgoingAction, reason })
         });
         const data = await res.json();
-        toast(data.message || 'Registros limpiados con éxito.');
+        toast(data.message);
         await loadState();
       } catch (err) {
-        toast('Error al limpiar registros: ' + err.message);
+        toast('Error en la sustitución: ' + err.message);
       }
+      return false;
     }
 
     // ==========================================
     // EXPORTACIÓN A EXCEL CON FORMATO PROFESIONAL (.XLS)
+    // VALIDADA Y AUDITADA DESDE EL BACKEND
     // ==========================================
     function escapeHtml(str) {
       return String(str || '')
@@ -2058,199 +2580,195 @@
         .replace(/"/g, '&quot;');
     }
 
-    function exportExcelReport() {
-      // Tomar exactamente los tickets que coinciden con los filtros aplicados en el panel de reportes
-      const allTickets = STATE.tickets || [];
-      if (allTickets.length === 0) {
-        toast('No hay solicitudes registradas para exportar.');
-        return;
-      }
-
-      const filtered = allTickets.filter(t => {
-        if (STATE.reportFilterStatus === 'RESUELTOS' && t.statusCode !== 'CERRADO') return false;
-        if (STATE.reportFilterStatus === 'ACTIVOS' && (t.statusCode === 'CERRADO' || t.statusCode === 'INVALIDADO')) return false;
-        if (STATE.reportFilterStatus === 'INVALIDADOS' && t.statusCode !== 'INVALIDADO') return false;
-
-        const loc = (t.location || '').toLowerCase();
-        if (STATE.reportFilterLocationType && STATE.reportFilterLocationType !== 'TODOS') {
-          if (STATE.reportFilterLocationType === 'Laboratorio' && !loc.includes('laboratorio') && !loc.includes('lab')) return false;
-          if (STATE.reportFilterLocationType === 'Aula' && !loc.includes('aula') && !loc.includes('salón') && !loc.includes('salon')) return false;
-          if (STATE.reportFilterLocationType === 'Oficina' && !loc.includes('oficina') && !loc.includes('posgrado') && !loc.includes('departamento') && !loc.includes('facultad') && !loc.includes('escuela') && !loc.includes('investigación')) return false;
+    async function exportExcelReport() {
+      try {
+        const res = await fetch('/api/reports/export', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            status: STATE.reportFilterStatus,
+            locationType: STATE.reportFilterLocationType,
+            locationSpecific: STATE.reportFilterLocationSpecific,
+            category: STATE.reportFilterCategory,
+            assignedJpId: STATE.reportFilterAssignee,
+            searchQuery: STATE.reportSearchQuery
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          toast(data.message || 'No tiene permisos para exportar reportes.');
+          return;
         }
 
-        if (STATE.reportFilterLocationSpecific && STATE.reportFilterLocationSpecific !== 'TODOS') {
-          const spec = STATE.reportFilterLocationSpecific.toLowerCase();
-          if (!loc.includes(spec)) return false;
+        const filtered = data.tickets || [];
+        if (filtered.length === 0) {
+          toast('No hay incidencias que coincidan con los filtros seleccionados para descargar.');
+          return;
         }
 
-        if (STATE.reportFilterCategory && STATE.reportFilterCategory !== 'TODOS') {
-          if ((t.category || '') !== STATE.reportFilterCategory) return false;
-        }
+        const nowStr = new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' });
+        const filterSummaryParts = [];
+        if (STATE.reportFilterLocationType !== 'TODOS') filterSummaryParts.push(`Ambiente: ${STATE.reportFilterLocationType}`);
+        if (STATE.reportFilterLocationSpecific !== 'TODOS') filterSummaryParts.push(`Lugar: ${STATE.reportFilterLocationSpecific}`);
+        if (STATE.reportFilterCategory !== 'TODOS') filterSummaryParts.push(`Categoría: ${STATE.reportFilterCategory}`);
+        if (STATE.reportFilterStatus !== 'TODOS') filterSummaryParts.push(`Estado: ${STATE.reportFilterStatus}`);
+        if (STATE.reportFilterAssignee !== 'TODOS') filterSummaryParts.push(`Responsable filtrado`);
+        if (STATE.reportSearchQuery) filterSummaryParts.push(`Búsqueda: "${STATE.reportSearchQuery}"`);
+        const filterSummaryText = filterSummaryParts.length > 0 ? filterSummaryParts.join(' | ') : 'Todos los registros (Sin filtros)';
 
-        if (STATE.reportSearchQuery) {
-          const q = STATE.reportSearchQuery.toLowerCase();
-          const match = (t.code || '').toLowerCase().includes(q) ||
-                        (t.title || '').toLowerCase().includes(q) ||
-                        (t.requesterName || '').toLowerCase().includes(q) ||
-                        (t.location || '').toLowerCase().includes(q) ||
-                        (t.category || '').toLowerCase().includes(q) ||
-                        (t.subcategory || '').toLowerCase().includes(q) ||
-                        (t.assignedJpName || '').toLowerCase().includes(q);
-          if (!match) return false;
-        }
-        return true;
-      });
+        const rowsHtml = filtered.map((t, idx) => {
+          const isRes = t.statusCode === 'CERRADO';
+          const isInv = t.statusCode === 'INVALIDADO';
+          const bgRow = isRes ? '#F0FDF4' : (isInv ? '#FEF2F2' : (idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC'));
+          const statusColor = isRes ? '#15803D' : (isInv ? '#B91C1C' : '#1D4ED8');
 
-      if (filtered.length === 0) {
-        toast('No hay incidencias que coincidan con los filtros seleccionados para descargar.');
-        return;
-      }
+          return `
+            <tr style="background-color:${bgRow};">
+              <td style="border:1px solid #CBD5E1; padding:8px; text-align:center; font-weight:bold;">${idx + 1}</td>
+              <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold; color:#06285C;">${escapeHtml(t.code)}</td>
+              <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.createdAt)}</td>
+              <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold;">${escapeHtml(t.requesterName)}</td>
+              <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.requesterEmail)}</td>
+              <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold; color:#001C45;">${escapeHtml(t.location)}</td>
+              <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold;">${escapeHtml(t.title)}</td>
+              <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.description)}</td>
+              <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.category)}</td>
+              <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.subcategory)}</td>
+              <td style="border:1px solid #CBD5E1; padding:8px; text-align:center; font-weight:bold;">${escapeHtml(t.priorityName)}</td>
+              <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold; color:${statusColor};">${escapeHtml(t.statusName)}</td>
+              <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.assignedJpName)}</td>
+              <td style="border:1px solid #CBD5E1; padding:8px; color:#166534;">${escapeHtml(t.solutionSummary || 'En proceso / Sin solución registrada aún')}</td>
+            </tr>
+          `;
+        }).join('');
 
-      const nowStr = new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' });
-      const resueltos = filtered.filter(t => t.statusCode === 'CERRADO').length;
-      const activos = filtered.filter(t => t.statusCode !== 'CERRADO' && t.statusCode !== 'INVALIDADO').length;
-
-      // Descripción legible del filtro para el encabezado del archivo
-      const filterSummaryParts = [];
-      if (STATE.reportFilterLocationType !== 'TODOS') filterSummaryParts.push(`Ambiente: ${STATE.reportFilterLocationType}`);
-      if (STATE.reportFilterLocationSpecific !== 'TODOS') filterSummaryParts.push(`Lugar: ${STATE.reportFilterLocationSpecific}`);
-      if (STATE.reportFilterCategory !== 'TODOS') filterSummaryParts.push(`Categoría: ${STATE.reportFilterCategory}`);
-      if (STATE.reportFilterStatus !== 'TODOS') filterSummaryParts.push(`Estado: ${STATE.reportFilterStatus}`);
-      if (STATE.reportSearchQuery) filterSummaryParts.push(`Búsqueda: "${STATE.reportSearchQuery}"`);
-      const filterSummaryText = filterSummaryParts.length > 0 ? filterSummaryParts.join(' | ') : 'Todos los registros (Sin filtros)';
-
-      const rowsHtml = filtered.map((t, idx) => {
-        const isRes = t.statusCode === 'CERRADO';
-        const isInv = t.statusCode === 'INVALIDADO';
-        const bgRow = isRes ? '#F0FDF4' : (isInv ? '#FEF2F2' : (idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC'));
-        const statusColor = isRes ? '#15803D' : (isInv ? '#B91C1C' : '#1D4ED8');
-
-        return `
-          <tr style="background-color:${bgRow};">
-            <td style="border:1px solid #CBD5E1; padding:8px; text-align:center; font-weight:bold;">${idx + 1}</td>
-            <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold; color:#06285C;">${escapeHtml(t.code)}</td>
-            <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.createdAt)}</td>
-            <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold;">${escapeHtml(t.requesterName)}</td>
-            <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.requesterEmail)}</td>
-            <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold; color:#001C45;">${escapeHtml(t.location)}</td>
-            <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold;">${escapeHtml(t.title)}</td>
-            <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.description)}</td>
-            <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.category)}</td>
-            <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.subcategory)}</td>
-            <td style="border:1px solid #CBD5E1; padding:8px; text-align:center; font-weight:bold;">${escapeHtml(t.priorityName)}</td>
-            <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold; color:${statusColor};">${escapeHtml(t.statusName)}</td>
-            <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(t.assignedJpName)}</td>
-            <td style="border:1px solid #CBD5E1; padding:8px; color:#166534;">${escapeHtml(t.solutionSummary || 'En proceso / Sin solución registrada aún')}</td>
-          </tr>
+        const excelTemplate = `
+          <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+          <head>
+            <meta charset="UTF-8">
+            <!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Reporte TIDESK UNDC</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
+          </head>
+          <body style="font-family: Calibri, Arial, sans-serif; font-size: 11pt;">
+            <table style="border-collapse: collapse; width: 100%;">
+              <tr>
+                <td colspan="14" style="background-color:#06285C; color:#FFFFFF; font-size:16pt; font-weight:bold; padding:14px; text-align:center;">
+                  UNIVERSIDAD NACIONAL DE CAÑETE (UNDC) — REPORTE DE INCIDENCIAS TIDESK
+                </td>
+              </tr>
+              <tr>
+                <td colspan="14" style="background-color:#001C45; color:#FFD21E; font-size:10.5pt; font-weight:bold; padding:8px; text-align:center;">
+                  Filtros aplicados: ${escapeHtml(filterSummaryText)} &nbsp;|&nbsp; Registros: ${filtered.length} de ${data.totalAll} &nbsp;|&nbsp; Generado: ${escapeHtml(nowStr)}
+                </td>
+              </tr>
+              <tr><td colspan="14" style="height:10px;"></td></tr>
+              <tr style="background-color:#1769E0; color:#FFFFFF; font-weight:bold; text-align:center;">
+                <th style="border:1px solid #06285C; padding:10px;">N°</th>
+                <th style="border:1px solid #06285C; padding:10px;">CÓDIGO TICKET</th>
+                <th style="border:1px solid #06285C; padding:10px;">FECHA REGISTRO</th>
+                <th style="border:1px solid #06285C; padding:10px;">SOLICITANTE</th>
+                <th style="border:1px solid #06285C; padding:10px;">CORREO INSTITUCIONAL</th>
+                <th style="border:1px solid #06285C; padding:10px;">UBICACIÓN / AMBIENTE</th>
+                <th style="border:1px solid #06285C; padding:10px;">TÍTULO DE SOLICITUD</th>
+                <th style="border:1px solid #06285C; padding:10px;">DESCRIPCIÓN DETALLADA</th>
+                <th style="border:1px solid #06285C; padding:10px;">CATEGORÍA</th>
+                <th style="border:1px solid #06285C; padding:10px;">SUBCATEGORÍA</th>
+                <th style="border:1px solid #06285C; padding:10px;">PRIORIDAD</th>
+                <th style="border:1px solid #06285C; padding:10px;">ESTADO ACTUAL</th>
+                <th style="border:1px solid #06285C; padding:10px;">RESPONSABLE ASIGNADO</th>
+                <th style="border:1px solid #06285C; padding:10px;">SOLUCIÓN TÉCNICA / OBSERVACIÓN</th>
+              </tr>
+              ${rowsHtml}
+            </table>
+          </body>
+          </html>
         `;
-      }).join('');
 
-      const excelTemplate = `
-        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-        <head>
-          <meta charset="UTF-8">
-          <!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Reporte TIDESK UNDC</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
-        </head>
-        <body style="font-family: Calibri, Arial, sans-serif; font-size: 11pt;">
-          <table style="border-collapse: collapse; width: 100%;">
-            <tr>
-              <td colspan="14" style="background-color:#06285C; color:#FFFFFF; font-size:16pt; font-weight:bold; padding:14px; text-align:center;">
-                UNIVERSIDAD NACIONAL DE CAÑETE (UNDC) — REPORTE DE INCIDENCIAS TIDESK
-              </td>
-            </tr>
-            <tr>
-              <td colspan="14" style="background-color:#001C45; color:#FFD21E; font-size:10.5pt; font-weight:bold; padding:8px; text-align:center;">
-                Filtros aplicados: ${escapeHtml(filterSummaryText)} &nbsp;|&nbsp; Registros: ${filtered.length} de ${allTickets.length} &nbsp;|&nbsp; Generado: ${escapeHtml(nowStr)}
-              </td>
-            </tr>
-            <tr><td colspan="14" style="height:10px;"></td></tr>
-            <tr style="background-color:#1769E0; color:#FFFFFF; font-weight:bold; text-align:center;">
-              <th style="border:1px solid #06285C; padding:10px;">N°</th>
-              <th style="border:1px solid #06285C; padding:10px;">CÓDIGO TICKET</th>
-              <th style="border:1px solid #06285C; padding:10px;">FECHA REGISTRO</th>
-              <th style="border:1px solid #06285C; padding:10px;">SOLICITANTE</th>
-              <th style="border:1px solid #06285C; padding:10px;">CORREO INSTITUCIONAL</th>
-              <th style="border:1px solid #06285C; padding:10px;">UBICACIÓN / AMBIENTE</th>
-              <th style="border:1px solid #06285C; padding:10px;">TÍTULO DE SOLICITUD</th>
-              <th style="border:1px solid #06285C; padding:10px;">DESCRIPCIÓN DETALLADA</th>
-              <th style="border:1px solid #06285C; padding:10px;">CATEGORÍA</th>
-              <th style="border:1px solid #06285C; padding:10px;">SUBCATEGORÍA</th>
-              <th style="border:1px solid #06285C; padding:10px;">PRIORIDAD</th>
-              <th style="border:1px solid #06285C; padding:10px;">ESTADO ACTUAL</th>
-              <th style="border:1px solid #06285C; padding:10px;">RESPONSABLE ASIGNADO</th>
-              <th style="border:1px solid #06285C; padding:10px;">SOLUCIÓN TÉCNICA / OBSERVACIÓN</th>
-            </tr>
-            ${rowsHtml}
-          </table>
-        </body>
-        </html>
-      `;
-
-      const blob = new Blob(['\uFEFF' + excelTemplate], { type: 'application/vnd.ms-excel;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      const fileSuffix = STATE.reportFilterLocationSpecific !== 'TODOS'
-        ? STATE.reportFilterLocationSpecific.replace(/\s+/g, '_')
-        : (STATE.reportFilterLocationType !== 'TODOS' ? STATE.reportFilterLocationType : 'Filtrado');
-      a.download = `Reporte_${fileSuffix}_TIDESK_UNDC_${new Date().toISOString().slice(0, 10)}.xls`;
-      a.click();
-      toast(`Reporte Excel descargado (${filtered.length} incidencias).`);
+        const blob = new Blob(['\uFEFF' + excelTemplate], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const fileSuffix = STATE.reportFilterLocationSpecific !== 'TODOS'
+          ? STATE.reportFilterLocationSpecific.replace(/\s+/g, '_')
+          : (STATE.reportFilterLocationType !== 'TODOS' ? STATE.reportFilterLocationType : 'Filtrado');
+        a.download = `Reporte_${fileSuffix}_TIDESK_UNDC_${new Date().toISOString().slice(0, 10)}.xls`;
+        a.click();
+        toast(`Reporte Excel descargado (${filtered.length} incidencias).`);
+      } catch (err) {
+        toast('Error al exportar reporte: ' + err.message);
+      }
     }
 
-    function exportAuditExcel() {
-      const logs = STATE.auditLogs || [];
-      if (logs.length === 0) {
-        toast('No hay registros de entrada para exportar.');
-        return;
+    async function exportAuditExcel() {
+      try {
+        const res = await fetch('/api/audit/export', { method: 'GET' });
+        const data = await res.json();
+        if (!res.ok) {
+          toast(data.message || 'No tiene permisos para exportar la auditoría.');
+          return;
+        }
+        const logs = data.auditLogs || [];
+        if (logs.length === 0) {
+          toast('No hay registros de auditoría para exportar.');
+          return;
+        }
+
+        const nowStr = new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' });
+        const rowsHtml = logs.map((a, idx) => `
+          <tr style="background-color:${idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC'};">
+            <td style="border:1px solid #CBD5E1; padding:8px; text-align:center;">${idx + 1}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(a.createdAt)}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold; color:#06285C;">${escapeHtml(a.userName)}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px; text-align:center;">${escapeHtml(getRoleDisplayName(a.userRole))}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold;">${escapeHtml(a.action)}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(a.affectedRecord || '-')}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(a.previousValue || '-')}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(a.newValue || '-')}</td>
+            <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(a.detail || '-')}</td>
+          </tr>
+        `).join('');
+
+        const excelTemplate = `
+          <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+          <head><meta charset="UTF-8"></head>
+          <body style="font-family: Calibri, Arial, sans-serif; font-size: 11pt;">
+            <table style="border-collapse: collapse; width: 100%;">
+              <tr>
+                <td colspan="9" style="background-color:#06285C; color:#FFFFFF; font-size:15pt; font-weight:bold; padding:12px; text-align:center;">
+                  UNIVERSIDAD NACIONAL DE CAÑETE — BITÁCORA DE AUDITORÍA Y REGISTRO DE ENTRADA TIDESK
+                </td>
+              </tr>
+              <tr>
+                <td colspan="9" style="background-color:#001C45; color:#FFD21E; font-size:10pt; font-weight:bold; padding:6px; text-align:center;">
+                  Exportado el: ${escapeHtml(nowStr)} (America/Lima) &nbsp;|&nbsp; Total Registros: ${logs.length}
+                </td>
+              </tr>
+              <tr style="background-color:#1769E0; color:#FFFFFF; font-weight:bold;">
+                <th style="border:1px solid #06285C; padding:9px;">N°</th>
+                <th style="border:1px solid #06285C; padding:9px;">FECHA Y HORA</th>
+                <th style="border:1px solid #06285C; padding:9px;">USUARIO RESPONSABLE</th>
+                <th style="border:1px solid #06285C; padding:9px;">ROL</th>
+                <th style="border:1px solid #06285C; padding:9px;">ACCIÓN</th>
+                <th style="border:1px solid #06285C; padding:9px;">ELEMENTO AFECTADO</th>
+                <th style="border:1px solid #06285C; padding:9px;">VALOR ANTERIOR</th>
+                <th style="border:1px solid #06285C; padding:9px;">NUEVO VALOR</th>
+                <th style="border:1px solid #06285C; padding:9px;">DETALLE</th>
+              </tr>
+              ${rowsHtml}
+            </table>
+          </body>
+          </html>
+        `;
+
+        const blob = new Blob(['\uFEFF' + excelTemplate], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Auditoria_TIDESK_UNDC_${new Date().toISOString().slice(0, 10)}.xls`;
+        a.click();
+        toast('Bitácora de auditoría exportada a Excel.');
+      } catch (err) {
+        toast('Error al exportar auditoría: ' + err.message);
       }
-
-      const nowStr = new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' });
-      const rowsHtml = logs.map((a, idx) => `
-        <tr style="background-color:${idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC'};">
-          <td style="border:1px solid #CBD5E1; padding:8px; text-align:center;">${idx + 1}</td>
-          <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(a.createdAt)}</td>
-          <td style="border:1px solid #CBD5E1; padding:8px; font-weight:bold; color:#06285C;">${escapeHtml(a.userName)}</td>
-          <td style="border:1px solid #CBD5E1; padding:8px; text-align:center;">${escapeHtml(a.userRole)}</td>
-          <td style="border:1px solid #CBD5E1; padding:8px;">${escapeHtml(a.affectedRecord || '-')}</td>
-        </tr>
-      `).join('');
-
-      const excelTemplate = `
-        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-        <head><meta charset="UTF-8"></head>
-        <body style="font-family: Calibri, Arial, sans-serif; font-size: 11pt;">
-          <table style="border-collapse: collapse; width: 100%;">
-            <tr>
-              <td colspan="5" style="background-color:#06285C; color:#FFFFFF; font-size:15pt; font-weight:bold; padding:12px; text-align:center;">
-                UNIVERSIDAD NACIONAL DE CAÑETE — BITÁCORA DE REGISTRO DE ENTRADA TIDESK
-              </td>
-            </tr>
-            <tr>
-              <td colspan="5" style="background-color:#001C45; color:#FFD21E; font-size:10pt; font-weight:bold; padding:6px; text-align:center;">
-                Exportado el: ${escapeHtml(nowStr)} (America/Lima) &nbsp;|&nbsp; Total Registros: ${logs.length}
-              </td>
-            </tr>
-            <tr style="background-color:#1769E0; color:#FFFFFF; font-weight:bold;">
-              <th style="border:1px solid #06285C; padding:9px;">N°</th>
-              <th style="border:1px solid #06285C; padding:9px;">FECHA Y HORA</th>
-              <th style="border:1px solid #06285C; padding:9px;">QUIÉN ENTRA / USUARIO</th>
-              <th style="border:1px solid #06285C; padding:9px;">ROL</th>
-              <th style="border:1px solid #06285C; padding:9px;">REGISTRO AFECTADO</th>
-            </tr>
-            ${rowsHtml}
-          </table>
-        </body>
-        </html>
-      `;
-
-      const blob = new Blob(['\uFEFF' + excelTemplate], { type: 'application/vnd.ms-excel;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `Registro_Entrada_TIDESK_UNDC_${new Date().toISOString().slice(0, 10)}.xls`;
-      a.click();
-      toast('Bitácora de entrada exportada a Excel.');
     }
 
     checkAuthUrlParams();

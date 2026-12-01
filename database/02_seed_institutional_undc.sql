@@ -6,31 +6,37 @@
 SET client_encoding = 'UTF8';
 SET TIME ZONE 'America/Lima';
 
--- 1. ROLES INSTITUCIONALES (Únicamente los 3 autorizados)
+-- 1. ROLES INSTITUCIONALES (Los 6 roles diferenciados de TIDESK UNDC)
 INSERT INTO asp_net_roles (id, name, normalized_name, display_name, panel_type, description)
 VALUES
     ('00000000-0000-0000-0000-000000000001', 'solicitante', 'SOLICITANTE', 'Solicitante Universitario', 'solicitante', 'Integrante autorizado de la universidad que registra y consulta sus propias solicitudes.'),
-    ('00000000-0000-0000-0000-000000000002', 'admin_general', 'ADMIN_GENERAL', 'Administrador General — Justino', 'soporte', 'Responsable principal de soporte técnico; clasifica, asigna JP, supervisa, registra solución definitiva y cierra tickets.'),
-    ('00000000-0000-0000-0000-000000000003', 'jefe_practicas', 'JEFE_PRACTICAS', 'Jefe de Prácticas (JP)', 'soporte', 'Colaborador de soporte que atiende únicamente tareas asignadas por Justino.')
-ON CONFLICT (name) DO NOTHING;
+    ('00000000-0000-0000-0000-000000000002', 'admin_general', 'ADMIN_GENERAL', 'Director de Escuela – Administrador General', 'administracion', 'Máxima autoridad administrativa del sistema; gestiona personal, roles, continuidad operativa, reportes y auditoría.'),
+    ('00000000-0000-0000-0000-000000000003', 'jefe_practicas', 'JEFE_PRACTICAS', 'Jefe de Prácticas (JP)', 'tecnico', 'Personal técnico de apoyo que atiende y cierra directamente las incidencias que Soporte le asigna.'),
+    ('00000000-0000-0000-0000-000000000004', 'decano', 'DECANO', 'Decano', 'consulta', 'Supervisor institucional con acceso estrictamente de solo lectura sobre dashboard, incidencias, reportes y auditoría.'),
+    ('00000000-0000-0000-0000-000000000005', 'soporte', 'SOPORTE', 'Responsable de Soporte Tecnológico', 'soporte', 'Encargado operativo principal; clasifica, prioriza, atiende directamente, asigna a JP y deriva a Administrador de Redes.'),
+    ('00000000-0000-0000-0000-000000000006', 'admin_redes', 'ADMIN_REDES', 'Administrador de Redes', 'tecnico', 'Especialista que atiende, registra avances y resuelve incidencias de redes y conectividad derivadas por Soporte.')
+ON CONFLICT (name) DO UPDATE SET
+    display_name = EXCLUDED.display_name,
+    panel_type = EXCLUDED.panel_type,
+    description = EXCLUDED.description;
 
--- 2. PERMISOS DEL SISTEMA (Con restricción de techo para JP)
+-- 2. PERMISOS DEL SISTEMA (Control de acceso basado en roles — RBAC)
 INSERT INTO permissions (code, name, module, description, is_forbidden_for_jp)
 VALUES
-    ('jp.view_assigned', 'Consultar solicitudes asignadas', 'Soporte JP', 'Permite visualizar los tickets que Justino le ha asignado.', FALSE),
-    ('jp.register_progress', 'Registrar avances y observaciones', 'Soporte JP', 'Permite registrar avances técnicos y observaciones operativas.', FALSE),
-    ('jp.upload_evidence', 'Adjuntar fotografías y evidencias', 'Soporte JP', 'Permite adjuntar evidencia fotográfica o documental.', FALSE),
-    ('jp.report_problem', 'Informar problemas encontrados', 'Soporte JP', 'Permite reportar bloqueos o problemas detectados en campo.', FALSE),
-    ('jp.finish_task', 'Indicar terminación de trabajo asignado', 'Soporte JP', 'Permite informar a Justino que concluyó la actividad encargada.', FALSE),
-    -- Permisos exclusivos de Justino (Prohibidos para JP)
-    ('tickets.classify', 'Clasificar solicitudes', 'Exclusivo Justino', 'Asignar categoría, subcategoría y servicio de TI.', TRUE),
-    ('tickets.change_priority', 'Modificar prioridad definitiva', 'Exclusivo Justino', 'Determinar y modificar la prioridad del ticket.', TRUE),
-    ('tickets.assign_jp', 'Asignar y reasignar JP', 'Exclusivo Justino', 'Asignar o reasignar tareas a Jefes de Prácticas.', TRUE),
-    ('tickets.register_solution', 'Registrar solución definitiva', 'Exclusivo Justino', 'Registrar la solución final institucional.', TRUE),
-    ('tickets.close', 'Cerrar tickets definitivamente', 'Exclusivo Justino', 'Ejecutar el cierre definitivo del ticket.', TRUE),
-    ('users.manage', 'Gestionar usuarios y JP', 'Exclusivo Justino', 'Administrar cuentas y permisos individuales.', TRUE),
-    ('sla.manage', 'Configurar políticas SLA', 'Exclusivo Justino', 'Configurar tiempos de primera respuesta y resolución.', TRUE),
-    ('settings.manage', 'Administrar configuración y catálogos', 'Exclusivo Justino', 'Administrar sedes, áreas, categorías y ubicaciones.', TRUE)
+    ('jp.view_assigned', 'Consultar solicitudes asignadas', 'Atención Técnica', 'Permite visualizar únicamente los tickets asignados al técnico.', FALSE),
+    ('jp.register_progress', 'Registrar avances y observaciones', 'Atención Técnica', 'Permite registrar avances técnicos y observaciones operativas.', FALSE),
+    ('jp.upload_evidence', 'Adjuntar fotografías y evidencias', 'Atención Técnica', 'Permite adjuntar evidencia fotográfica o documental.', FALSE),
+    ('jp.report_problem', 'Informar problemas encontrados', 'Atención Técnica', 'Permite reportar bloqueos o problemas detectados en campo.', FALSE),
+    ('jp.finish_task', 'Resolver y cerrar tareas asignadas', 'Atención Técnica', 'Permite registrar la solución técnica y cerrar la incidencia asignada.', FALSE),
+    -- Permisos operativos del Responsable de Soporte Tecnológico
+    ('tickets.classify', 'Clasificar solicitudes', 'Soporte Operativo', 'Asignar categoría y subcategoría a las incidencias.', TRUE),
+    ('tickets.change_priority', 'Establecer prioridad definitiva', 'Soporte Operativo', 'Determinar y modificar la prioridad de la incidencia.', TRUE),
+    ('tickets.assign', 'Asignar y reasignar incidencias', 'Soporte Operativo', 'Tomar incidencias, asignar a JP o derivar al Administrador de Redes.', TRUE),
+    ('reports.export', 'Exportar reportes a Excel', 'Reportes', 'Exportar reportes institucionales y operativos filtrados.', TRUE),
+    -- Permisos administrativos exclusivos del Director de Escuela (Administrador General)
+    ('users.manage', 'Gestionar personal y roles', 'Administración General', 'Administrar personal técnico, roles autorizados y continuidad operativa.', TRUE),
+    ('audit.view', 'Consultar bitácora de auditoría', 'Supervisión y Auditoría', 'Visualizar historial de ingresos, acciones y cambios de rol.', TRUE),
+    ('audit.export', 'Exportar bitácora de auditoría', 'Administración General', 'Exportar registros históricos de auditoría institucional.', TRUE)
 ON CONFLICT (code) DO NOTHING;
 
 -- 3. PRIORIDADES (Paleta cromática institucional UNDC)
@@ -46,12 +52,15 @@ ON CONFLICT (code) DO NOTHING;
 INSERT INTO ticket_statuses (code, name, public_label, is_terminal, pauses_sla, display_order, is_active)
 VALUES
     ('PENDIENTE', 'Pendiente de clasificación', 'Pendiente', FALSE, FALSE, 1, TRUE),
-    ('ASIGNADO', 'Asignado a JP', 'Asignado', FALSE, FALSE, 2, TRUE),
-    ('EN_ATENCION', 'En atención', 'En atención', FALSE, FALSE, 3, TRUE),
-    ('TRABAJO_JP_TERMINADO', 'Trabajo JP terminado (Por verificar)', 'En verificación final', FALSE, FALSE, 4, TRUE),
-    ('RESUELTO', 'Resuelto', 'Resuelto', FALSE, FALSE, 5, TRUE),
-    ('CERRADO', 'Cerrado definitivamente', 'Cerrado', TRUE, FALSE, 6, TRUE)
-ON CONFLICT (code) DO NOTHING;
+    ('EN_ATENCION', 'En atención', 'En atención', FALSE, FALSE, 2, TRUE),
+    ('ASIGNADO', 'Derivado a JP', 'Derivado a JP', FALSE, FALSE, 3, TRUE),
+    ('DERIVADO_REDES', 'Derivado a Administrador de Redes', 'Derivado a Redes', FALSE, FALSE, 4, TRUE),
+    ('CERRADO', 'Resuelto', 'Resuelto', TRUE, FALSE, 5, TRUE),
+    ('INVALIDADO', 'Invalidado por usuario', 'Invalidado', TRUE, FALSE, 6, TRUE)
+ON CONFLICT (code) DO UPDATE SET
+    name = EXCLUDED.name,
+    public_label = EXCLUDED.public_label,
+    is_terminal = EXCLUDED.is_terminal;
 
 -- 5. POLITICAS SLA CONFIGURABLES (Provisionales hasta definición oficial)
 INSERT INTO sla_policies (priority_id, name, first_response_target_minutes, resolution_target_minutes, warning_threshold_percent, is_provisional_configurable, is_active)

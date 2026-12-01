@@ -13,10 +13,10 @@ SET TIME ZONE 'America/Lima';
 
 CREATE TABLE IF NOT EXISTS asp_net_roles (
     id UUID PRIMARY KEY,
-    name VARCHAR(64) NOT NULL UNIQUE CHECK (name IN ('solicitante', 'admin_general', 'jefe_practicas')),
+    name VARCHAR(64) NOT NULL UNIQUE CHECK (name IN ('decano', 'admin_general', 'soporte', 'admin_redes', 'jefe_practicas', 'solicitante')),
     normalized_name VARCHAR(64) NOT NULL UNIQUE,
     display_name VARCHAR(120) NOT NULL,
-    panel_type VARCHAR(30) NOT NULL CHECK (panel_type IN ('solicitante', 'soporte')),
+    panel_type VARCHAR(30) NOT NULL CHECK (panel_type IN ('consulta', 'administracion', 'soporte', 'tecnico', 'solicitante')),
     description TEXT NOT NULL,
     concurrency_stamp VARCHAR(128) NULL
 );

@@ -8,16 +8,22 @@ namespace Tidesk.Domain.Constants;
 /// </summary>
 public static class SecurityConstants
 {
-    // Únicamente los 3 roles autorizados en TIDESK (Prohibido crear coordinador o técnico de soporte)
-    public const string RoleSolicitante = "solicitante";
+    // Los 6 roles institucionales diferenciados de TIDESK UNDC
+    public const string RoleDecano = "decano";
     public const string RoleAdminGeneral = "admin_general";
+    public const string RoleSoporte = "soporte";
+    public const string RoleAdminRedes = "admin_redes";
     public const string RoleJefePracticas = "jefe_practicas";
+    public const string RoleSolicitante = "solicitante";
 
     public static readonly IReadOnlySet<string> AuthorizedRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        RoleSolicitante,
+        RoleDecano,
         RoleAdminGeneral,
-        RoleJefePracticas
+        RoleSoporte,
+        RoleAdminRedes,
+        RoleJefePracticas,
+        RoleSolicitante
     };
 
     // Permisos operativos configurables individualmente para un Jefe de Prácticas (JP)
