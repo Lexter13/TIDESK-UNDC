@@ -185,7 +185,7 @@ namespace Tidesk.LocalServer
             if (role == "admin_general")
                 return new[] { "dashboard.view", "tickets.view_all", "tickets.create_own", "users.manage", "support.substitute", "reports.view", "reports.export", "audit.view", "audit.export" };
             if (role == "soporte")
-                return new[] { "dashboard.view", "tickets.view_all", "tickets.create_own", "tickets.classify", "tickets.prioritize", "tickets.assign", "tickets.reassign", "tickets.progress", "tickets.resolve", "team.view", "reports.view", "reports.export" };
+                return new[] { "dashboard.view", "tickets.view_all", "tickets.create_own", "tickets.classify", "tickets.prioritize", "tickets.assign", "tickets.reassign", "tickets.progress", "tickets.resolve", "reports.view", "reports.export" };
             if (role == "admin_redes")
                 return new[] { "tickets.view_assigned", "tickets.create_own", "tickets.progress", "tickets.resolve" };
             if (role == "jefe_practicas")
@@ -239,6 +239,115 @@ namespace Tidesk.LocalServer
                 if (kv.Value == userId) keysToRemove.Add(kv.Key);
             }
             foreach (string k in keysToRemove) Sessions.Remove(k);
+        }
+
+        private static string FormatAssigneeDisplay(string fullName, string role)
+        {
+            if (role == "soporte") return fullName + " (Soporte Tecnológico)";
+            if (role == "admin_redes") return fullName + " (Admin. Redes)";
+            return fullName;
+        }
+
+        private static bool IsOperationalRole(string role)
+        {
+            return role == "soporte" || role == "admin_redes" || role == "jefe_practicas";
+        }
+
+        private static int SyncOpenTicketsForOperationalRole(string userId, string fullName, string newRole, string actorName, string actorRoleLabel)
+        {
+            int synced = 0;
+            string now = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
+            var tickets = ToDictList(_db["tickets"]);
+            foreach (var tk in tickets)
+            {
+                string st = Convert.ToString(tk["statusCode"]);
+                if (st == "CERRADO" || st == "INVALIDADO") continue;
+                if (Convert.ToString(tk["assignedJpId"]) != userId) continue;
+
+                synced++;
+                tk["assignedRole"] = newRole;
+                tk["assignedJpName"] = FormatAssigneeDisplay(fullName, newRole);
+                if (newRole == "soporte")
+                {
+                    tk["statusCode"] = "EN_ATENCION";
+                    tk["statusName"] = "En atención por Soporte";
+                }
+                else if (newRole == "admin_redes")
+                {
+                    tk["statusCode"] = st == "EN_ATENCION" ? "EN_ATENCION" : "DERIVADO_REDES";
+                    tk["statusName"] = st == "EN_ATENCION" ? "En atención por Redes" : "Derivado a Administrador de Redes";
+                }
+                else if (newRole == "jefe_practicas")
+                {
+                    tk["statusCode"] = st == "EN_ATENCION" ? "EN_ATENCION" : "ASIGNADO";
+                    tk["statusName"] = st == "EN_ATENCION" ? "En atención por JP" : "Derivado a JP";
+                }
+                tk["updatedAt"] = now;
+                AddTicketHistory(tk, actorName, actorRoleLabel, "ACTUALIZACION_ROL_RESPONSABLE",
+                    "El responsable asignado (" + fullName + ") pasó al rol operativo " + GetRoleLabel(newRole) + ".");
+            }
+            return synced;
+        }
+
+        private static void NormalizeOpenTicketsIntegrity()
+        {
+            var users = ToDictList(_db["users"]);
+            var userById = new Dictionary<string, Dictionary<string, object>>();
+            foreach (var u in users) userById[Convert.ToString(u["id"])] = u;
+
+            var tickets = ToDictList(_db["tickets"]);
+            bool changed = false;
+            string now = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
+
+            foreach (var tk in tickets)
+            {
+                string st = Convert.ToString(tk["statusCode"]);
+                string assigneeId = GetStr(tk, "assignedJpId");
+
+                if (st == "CERRADO" || st == "INVALIDADO")
+                {
+                    if (string.IsNullOrEmpty(assigneeId) && Convert.ToString(tk["assignedJpName"]) == "Sin asignar (Bandeja General)")
+                    {
+                        tk["assignedJpName"] = "Sin asignar (Bandeja de Soporte)";
+                        changed = true;
+                    }
+                    continue;
+                }
+
+                if (!string.IsNullOrEmpty(assigneeId))
+                {
+                    Dictionary<string, object> uObj = userById.ContainsKey(assigneeId) ? userById[assigneeId] : null;
+                    string uRole = uObj != null ? Convert.ToString(uObj["role"]) : "";
+                    bool uActive = uObj != null && Convert.ToBoolean(uObj["isActive"]);
+
+                    if (uObj == null || !uActive || !IsOperationalRole(uRole))
+                    {
+                        string prevName = Convert.ToString(tk["assignedJpName"]);
+                        tk["assignedJpId"] = "";
+                        tk["assignedJpName"] = "Sin asignar (Bandeja de Soporte)";
+                        tk["assignedRole"] = "";
+                        tk["statusCode"] = "PENDIENTE";
+                        tk["statusName"] = "Pendiente de asignación";
+                        tk["publicStatus"] = "En atención";
+                        tk["updatedAt"] = now;
+                        AddTicketHistory(tk, "Sistema RBAC", "Continuidad Operativa", "LIBERACION_AUTOMATICA",
+                            "Incidencia abierta devuelta a la bandeja de Soporte porque el responsable previo (" + prevName + ") ya no posee un rol operativo activo.");
+                        changed = true;
+                    }
+                    else
+                    {
+                        string expectedDisplay = FormatAssigneeDisplay(Convert.ToString(uObj["fullName"]), uRole);
+                        if (GetStr(tk, "assignedRole") != uRole || Convert.ToString(tk["assignedJpName"]) != expectedDisplay)
+                        {
+                            tk["assignedRole"] = uRole;
+                            tk["assignedJpName"] = expectedDisplay;
+                            changed = true;
+                        }
+                    }
+                }
+            }
+
+            if (changed) SaveDatabase();
         }
 
         private static int CountActiveDirectors()
@@ -374,6 +483,7 @@ namespace Tidesk.LocalServer
                 if (!_db.ContainsKey("assignmentHistory")) _db["assignmentHistory"] = new List<Dictionary<string, object>>();
                 if (!_db.ContainsKey("catalogs")) _db["catalogs"] = new Dictionary<string, object>();
                 if (!_db.ContainsKey("sequence")) _db["sequence"] = 0;
+                NormalizeOpenTicketsIntegrity();
             }
         }
 
@@ -1587,12 +1697,16 @@ namespace Tidesk.LocalServer
                             // Invalidar sesiones activas del usuario modificado
                             InvalidateUserSessions(Convert.ToString(existing["id"]));
 
-                            // Si pierde capacidad operativa, liberar tickets abiertos asignados directamente
-                            if ((prevRole == "soporte" || prevRole == "admin_redes" || prevRole == "jefe_practicas") &&
-                                (role == "solicitante" || role == "decano" || role == "admin_general"))
+                            // Si pierde capacidad operativa, liberar tickets abiertos; si cambia entre roles operativos, sincronizar tickets abiertos
+                            if (IsOperationalRole(prevRole) && !IsOperationalRole(role))
                             {
                                 ReleaseOrTransferOpenTickets(Convert.ToString(existing["id"]), Convert.ToString(existing["fullName"]), "", "", "",
                                     Convert.ToString(user["fullName"]), GetRoleLabel(actorRole), "Cambio de rol a " + roleLabel);
+                            }
+                            else if (IsOperationalRole(role) && prevRole != role)
+                            {
+                                SyncOpenTicketsForOperationalRole(Convert.ToString(existing["id"]), Convert.ToString(existing["fullName"]), role,
+                                    Convert.ToString(user["fullName"]), GetRoleLabel(actorRole));
                             }
 
                             string detail = "Rol actualizado a " + roleLabel + (string.IsNullOrEmpty(justification) ? "" : " | Sustento: " + justification);
@@ -1707,11 +1821,15 @@ namespace Tidesk.LocalServer
                         InvalidateUserSessions(targetId);
 
                         int releasedCount = 0;
-                        if ((previousRole == "soporte" || previousRole == "admin_redes" || previousRole == "jefe_practicas") &&
-                            (newRole == "solicitante" || newRole == "decano" || newRole == "admin_general"))
+                        if (IsOperationalRole(previousRole) && !IsOperationalRole(newRole))
                         {
                             releasedCount = ReleaseOrTransferOpenTickets(targetId, Convert.ToString(target["fullName"]), "", "", "",
                                 Convert.ToString(user["fullName"]), GetRoleLabel(actorRole), "Cambio de rol: " + GetRoleLabel(previousRole) + " -> " + GetRoleLabel(newRole));
+                        }
+                        else if (IsOperationalRole(newRole) && previousRole != newRole)
+                        {
+                            SyncOpenTicketsForOperationalRole(targetId, Convert.ToString(target["fullName"]), newRole,
+                                Convert.ToString(user["fullName"]), GetRoleLabel(actorRole));
                         }
 
                         string detail = "Cambio de rol: " + GetRoleLabel(previousRole) + " -> " + GetRoleLabel(newRole) +
@@ -2400,7 +2518,7 @@ namespace Tidesk.LocalServer
                     user["roleLabel"] = GetRoleLabel(roleStr);
                     user["permissions"] = GetRolePermissions(roleStr);
 
-                    // Actualizar nombre oficial desde Google Workspace y sincronizar tickets relacionados
+                    // Actualizar nombre oficial desde Google Workspace y sincronizar tickets relacionados (respetando el rol histórico en tickets cerrados)
                     if (!string.IsNullOrEmpty(fullName))
                     {
                         user["fullName"] = fullName;
@@ -2414,9 +2532,11 @@ namespace Tidesk.LocalServer
                             }
                             if (Convert.ToString(tk["assignedJpId"]) == userIdStr)
                             {
-                                string label = roleStr == "soporte"
-                                    ? fullName + " (Soporte Tecnológico)"
-                                    : (roleStr == "admin_redes" ? fullName + " (Admin. Redes)" : fullName);
+                                string st = Convert.ToString(tk["statusCode"]);
+                                string effectiveRole = (st == "CERRADO" || st == "INVALIDADO")
+                                    ? GetStr(tk, "assignedRole")
+                                    : roleStr;
+                                string label = FormatAssigneeDisplay(fullName, effectiveRole);
                                 if (Convert.ToString(tk["assignedJpName"]) != label)
                                 {
                                     tk["assignedJpName"] = label;

@@ -801,7 +801,7 @@
           } else if (authError === 'account_disabled') {
             alertEl.innerHTML = `
               <div style="font-weight:700; margin-bottom:4px; font-size:13px; color:#B91C1C;">Cuenta Deshabilitada</div>
-              <div>Su cuenta institucional se encuentra deshabilitada por Administración. Comuníquese con la Oficina de Tecnologías de la Información (OTI).</div>
+              <div>Su cuenta institucional se encuentra deshabilitada por Administración. Comuníquese con la Dirección de Escuela.</div>
             `;
           } else if (authError === 'cancelado') {
             alertEl.innerHTML = `
@@ -892,6 +892,18 @@
     async function handleLogout() {
       await fetch('/api/auth/logout', { method: 'POST' });
       STATE.user = null;
+      STATE.tickets = [];
+      STATE.myRequests = [];
+      STATE.users = [];
+      STATE.auditLogs = [];
+      STATE.selectedTicketId = null;
+      STATE.activeTab = 'dashboard';
+      STATE.reportFilterStatus = 'TODOS';
+      STATE.reportFilterLocationType = 'TODOS';
+      STATE.reportFilterLocationSpecific = 'TODOS';
+      STATE.reportFilterCategory = 'TODOS';
+      STATE.reportFilterAssignee = 'TODOS';
+      STATE.reportSearchQuery = '';
       toggleMobileSidebar(false);
       renderApp();
     }
@@ -936,41 +948,41 @@
       const rowClass = isResolved ? 'tr-resuelto' : (isInvalid ? 'tr-invalidado' : (isPending ? 'tr-pendiente' : 'tr-activo'));
 
       const codeDisplay = isResolved
-        ? `<span class="ticket-code-pill" title="Ticket Resuelto y Concluido">✓ ${t.code}</span>`
+        ? `<span class="ticket-code-pill" title="Ticket Resuelto y Concluido">✓ ${escapeHtml(t.code)}</span>`
         : (isInvalid
-            ? `<span style="color:#991B1B; font-weight:800; text-decoration:line-through;">✕ ${t.code}</span>`
-            : `<strong style="color:#06285C;">${t.code}</strong>`);
+            ? `<span style="color:#991B1B; font-weight:800; text-decoration:line-through;">✕ ${escapeHtml(t.code)}</span>`
+            : `<strong style="color:#06285C;">${escapeHtml(t.code)}</strong>`);
 
       const prioBadge = (isPending || t.priorityCode === 'PENDIENTE')
         ? `<span class="badge" style="background:#FEF3C7; color:#92400E;">⏳ Pendiente</span>`
-        : `<span class="badge b-${t.priorityCode}">${t.priorityName}</span>`;
+        : `<span class="badge b-${escapeHtml(t.priorityCode)}">${escapeHtml(t.priorityName)}</span>`;
 
       const statusBadge = isResolved
         ? `<span class="badge b-RESUELTO">✅ Resuelto / Concluido</span>`
         : (isInvalid
             ? `<span class="badge b-CRITICA">🚫 Invalidado</span>`
-            : `<span class="badge b-BAJA">⚙️ ${t.statusName}</span>`);
+            : `<span class="badge b-BAJA">⚙️ ${escapeHtml(t.statusName)}</span>`);
 
       const solutionSnippet = (isResolved && t.solutionSummary)
-        ? `<div style="font-size:11.5px; color:#15803D; margin-top:3px; font-weight:600;">✓ Solución: ${t.solutionSummary}</div>`
+        ? `<div style="font-size:11.5px; color:#15803D; margin-top:3px; font-weight:600;">✓ Solución: ${escapeHtml(t.solutionSummary)}</div>`
         : '';
 
       return `
         <tr class="${rowClass}">
           <td>${codeDisplay}</td>
-          ${showRequester ? `<td><div style="font-weight:600;">${t.requesterName}</div><div style="font-size:11px; color:#64748B;">${t.location || ''}</div></td>` : ''}
+          ${showRequester ? `<td><div style="font-weight:600;">${escapeHtml(t.requesterName)}</div><div style="font-size:11px; color:#64748B;">${escapeHtml(t.location || '')}</div></td>` : ''}
           <td class="ticket-title-cell">
-            <div style="font-weight:700; color:${isResolved ? '#14532D' : '#0F172A'};">${t.title}</div>
-            ${!showRequester ? `<div style="font-size:11.5px; color:#64748B;">📍 ${t.location || '-'} · 🕒 ${t.createdAt}</div>` : ''}
+            <div style="font-weight:700; color:${isResolved ? '#14532D' : '#0F172A'};">${escapeHtml(t.title)}</div>
+            ${!showRequester ? `<div style="font-size:11.5px; color:#64748B;">📍 ${escapeHtml(t.location || '-')} · 🕒 ${escapeHtml(t.createdAt)}</div>` : ''}
             ${solutionSnippet}
           </td>
-          ${showCategory ? `<td><span style="font-size:12px; color:#334155;">${t.category || 'Sin clasificar'}</span></td>` : ''}
+          ${showCategory ? `<td><span style="font-size:12px; color:#334155;">${escapeHtml(t.category || 'Sin clasificar')}</span></td>` : ''}
           <td>${prioBadge}</td>
           <td>${statusBadge}</td>
-          ${showAssigned ? `<td style="font-size:12.5px;">${t.assignedJpName}</td>` : ''}
+          ${showAssigned ? `<td style="font-size:12.5px;">${escapeHtml(t.assignedJpName)}</td>` : ''}
           <td>
             <button class="btn ${isResolved ? 'btn-outline' : 'btn-action'}" style="padding:6px 12px; font-size:12px;" onclick="setTab('detalle', ${t.id})">
-              ${isResolved ? '👁️ Ver Solución' : actionLabel}
+              ${isResolved ? '👁️ Ver Solución' : escapeHtml(actionLabel)}
             </button>
           </td>
         </tr>
@@ -1549,17 +1561,20 @@
           // Responsable de Soporte Tecnológico: Clasificación, Toma Directa, Derivación a JP o Redes y Reasignación
           const activeJps = (STATE.users || []).filter(x => x.role === 'jefe_practicas' && x.isActive);
           const activeRedes = (STATE.users || []).filter(x => x.role === 'admin_redes' && x.isActive);
+          const hasTechAvailable = activeJps.length > 0 || activeRedes.length > 0;
 
           const jpOpts = activeJps.map(j => `<option value="${j.id}" ${String(t.assignedJpId) === String(j.id) ? 'selected' : ''}>${escapeHtml(j.fullName)} (${escapeHtml(j.email)})</option>`).join('');
           const redesOpts = activeRedes.map(r => `<option value="${r.id}" ${String(t.assignedJpId) === String(r.id) ? 'selected' : ''}>${escapeHtml(r.fullName)} (${escapeHtml(r.email)})</option>`).join('');
 
-          const assigneeSelectHtml = `
-            <select id="as-tech" class="form-input" required>
-              <option value="">-- Seleccionar Responsable Técnico --</option>
-              ${activeJps.length > 0 ? `<optgroup label="👨‍💻 Jefes de Prácticas (JP)">${jpOpts}</optgroup>` : ''}
-              ${activeRedes.length > 0 ? `<optgroup label="🌐 Administrador de Redes">${redesOpts}</optgroup>` : ''}
-            </select>
-          `;
+          const assigneeSelectHtml = hasTechAvailable
+            ? `
+              <select id="as-tech" class="form-input" required>
+                <option value="">-- Seleccionar Responsable Técnico --</option>
+                ${activeJps.length > 0 ? `<optgroup label="👨‍💻 Jefes de Prácticas (JP)">${jpOpts}</optgroup>` : ''}
+                ${activeRedes.length > 0 ? `<optgroup label="🌐 Administrador de Redes">${redesOpts}</optgroup>` : ''}
+              </select>
+            `
+            : `<div style="padding:10px; background:#FEF3C7; border:1px solid #F59E0B; border-radius:8px; font-size:12px; color:#92400E;">No hay Jefes de Prácticas ni Administrador de Redes habilitados actualmente. Puede tomar la incidencia para su atención directa o solicitar a Dirección la habilitación de personal.</div>`;
 
           let step2Html = '';
           if (isAssignedToMe) {
@@ -1580,6 +1595,7 @@
                     <button type="button" class="btn btn-green" onclick="submitProgress(event, ${t.id}, true)">✓ Registrar Solución y Marcar Resuelto</button>
                   </div>
                 </form>
+                ${hasTechAvailable ? `
                 <details style="margin-top:10px; border-top:1px solid #E2E8F0; padding-top:10px;">
                   <summary style="cursor:pointer; font-size:12.5px; font-weight:700; color:#1769E0;">↻ Reasignar a un JP o Administrador de Redes</summary>
                   <form onsubmit="return submitAssignTech(event, ${t.id})" style="margin-top:10px;">
@@ -1587,7 +1603,7 @@
                     <div class="form-group"><input id="as-inst" class="form-input" value="${escapeHtml(t.taskInstructions || '')}" placeholder="Instrucción opcional para el técnico" /></div>
                     <button type="submit" class="btn btn-outline" style="width:100%;">Reasignar Incidencia</button>
                   </form>
-                </details>
+                </details>` : ''}
               </div>
             `;
           } else {
@@ -1617,6 +1633,7 @@
 
                 <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:13px;">
                   <h4 style="color:#1E293B; margin:0 0 6px 0; font-size:13.5px;">${t.assignedJpId ? 'Reasignar a JP o Administrador de Redes' : 'Derivar a JP o Administrador de Redes'}</h4>
+                  ${hasTechAvailable ? `
                   <form onsubmit="return submitAssignTech(event, ${t.id})">
                     <div class="form-group">
                       <label class="form-label">Seleccionar Técnico (JP o Admin. de Redes) *</label>
@@ -1627,7 +1644,7 @@
                       <input id="as-inst" class="form-input" value="${escapeHtml(t.taskInstructions || '')}" placeholder="Opcional: detalle o indicación técnica" />
                     </div>
                     <button type="submit" class="btn btn-action" style="width:100%;">${t.assignedJpId ? 'Guardar Reasignación' : 'Derivar Incidencia'}</button>
-                  </form>
+                  </form>` : assigneeSelectHtml}
                 </div>
               </div>
             `;
