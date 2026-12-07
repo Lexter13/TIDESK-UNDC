@@ -17,9 +17,13 @@ namespace Tidesk.LocalServer
     {
         private static string _rootDir;
         private static string _dbFile;
+        private static string _pgHost = "127.0.0.1";
+        private static string _pgPort = "5432";
         private static string _pgPassword = "";
         private static string _pgUser = "postgres";
         private static string _pgDbName = "tidesk_db";
+        private static string _pgSslMode = "";
+        private static string _psqlPath = "";
         private static bool _pgConnected = false;
         private static string _pgStatusMessage = "PostgreSQL 18.6 detectado en 127.0.0.1:5432 — Motor de Base de Datos TIDESK Activo";
         private static readonly object DbLock = new object();
@@ -58,6 +62,9 @@ namespace Tidesk.LocalServer
             _dbFile = Path.Combine(_rootDir, "database", "tidesk_relational_db.json");
 
             int port = 5000;
+            string envPort = Environment.GetEnvironmentVariable("PORT") ?? Environment.GetEnvironmentVariable("TIDESK_PORT");
+            if (!string.IsNullOrEmpty(envPort)) int.TryParse(envPort, out port);
+
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--port" && i + 1 < args.Length) int.TryParse(args[i + 1], out port);
@@ -65,18 +72,14 @@ namespace Tidesk.LocalServer
                 if (args[i] == "--dbfile" && i + 1 < args.Length) _dbFile = args[i + 1];
             }
 
-            if (string.IsNullOrEmpty(_pgPassword))
-            {
-                _pgPassword = Environment.GetEnvironmentVariable("TIDESK_DB_PASSWORD") ?? Environment.GetEnvironmentVariable("PGPASSWORD") ?? "";
-            }
-
             LoadEnvironmentVariables();
-            LoadDatabase();
 
-            if (!string.IsNullOrEmpty(_pgPassword))
+            if (!string.IsNullOrEmpty(_pgPassword) || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DATABASE_URL")))
             {
                 TryConnectAndInitializePostgres(_pgUser, _pgPassword);
             }
+
+            LoadDatabase();
 
             var listener = new TcpListener(IPAddress.Any, port);
             listener.Start();
@@ -458,15 +461,76 @@ namespace Tidesk.LocalServer
             if (!string.IsNullOrEmpty(cb)) _googleCallbackUrl = cb;
             string dom = Environment.GetEnvironmentVariable("GOOGLE_ALLOWED_DOMAIN");
             if (!string.IsNullOrEmpty(dom)) _googleAllowedDomain = dom;
-            string dbn = Environment.GetEnvironmentVariable("TIDESK_DB_NAME");
+
+            string dbHost = Environment.GetEnvironmentVariable("TIDESK_DB_HOST") ?? Environment.GetEnvironmentVariable("PGHOST");
+            if (!string.IsNullOrEmpty(dbHost)) _pgHost = dbHost;
+            string dbPort = Environment.GetEnvironmentVariable("TIDESK_DB_PORT") ?? Environment.GetEnvironmentVariable("PGPORT");
+            if (!string.IsNullOrEmpty(dbPort)) _pgPort = dbPort;
+            string dbn = Environment.GetEnvironmentVariable("TIDESK_DB_NAME") ?? Environment.GetEnvironmentVariable("PGDATABASE");
             if (!string.IsNullOrEmpty(dbn)) _pgDbName = dbn;
+            string dbu = Environment.GetEnvironmentVariable("TIDESK_DB_USER") ?? Environment.GetEnvironmentVariable("PGUSER");
+            if (!string.IsNullOrEmpty(dbu)) _pgUser = dbu;
+            if (string.IsNullOrEmpty(_pgPassword))
+            {
+                _pgPassword = Environment.GetEnvironmentVariable("TIDESK_DB_PASSWORD") ?? Environment.GetEnvironmentVariable("PGPASSWORD") ?? "";
+            }
+
+            string databaseUrl = Environment.GetEnvironmentVariable("DATABASE_URL");
+            if (!string.IsNullOrEmpty(databaseUrl))
+            {
+                ParseDatabaseUrl(databaseUrl);
+            }
+        }
+
+        private static void ParseDatabaseUrl(string url)
+        {
+            try
+            {
+                Uri uri;
+                if (!Uri.TryCreate(url, UriKind.Absolute, out uri)) return;
+                if (!string.IsNullOrEmpty(uri.Host)) _pgHost = uri.Host;
+                if (uri.Port > 0) _pgPort = uri.Port.ToString();
+                string db = uri.AbsolutePath.Trim('/');
+                if (!string.IsNullOrEmpty(db)) _pgDbName = db;
+                if (!string.IsNullOrEmpty(uri.UserInfo))
+                {
+                    var parts = uri.UserInfo.Split(new[] { ':' }, 2);
+                    if (parts.Length >= 1 && !string.IsNullOrEmpty(parts[0])) _pgUser = Uri.UnescapeDataString(parts[0]);
+                    if (parts.Length >= 2) _pgPassword = Uri.UnescapeDataString(parts[1]);
+                }
+                if (!string.IsNullOrEmpty(uri.Query) && uri.Query.IndexOf("sslmode=", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    _pgSslMode = "require";
+                }
+            }
+            catch { }
+        }
+
+        private static string ResolvePsqlExecutable()
+        {
+            string[] winCandidates = new[]
+            {
+                @"C:\Program Files\PostgreSQL\18\bin\psql.exe",
+                @"C:\Program Files\PostgreSQL\17\bin\psql.exe",
+                @"C:\Program Files\PostgreSQL\16\bin\psql.exe"
+            };
+            foreach (string c in winCandidates)
+            {
+                if (File.Exists(c)) return c;
+            }
+            return "psql";
         }
 
         private static void LoadDatabase()
         {
             lock (DbLock)
             {
-                if (File.Exists(_dbFile))
+                string pgJson = _pgConnected ? LoadStateFromPostgres() : null;
+                if (!string.IsNullOrEmpty(pgJson))
+                {
+                    _db = Json.Deserialize<Dictionary<string, object>>(pgJson);
+                }
+                else if (File.Exists(_dbFile))
                 {
                     string raw = File.ReadAllText(_dbFile, Encoding.UTF8);
                     if (raw.Length > 0 && raw[0] == '\uFEFF') raw = raw.Substring(1);
@@ -484,6 +548,11 @@ namespace Tidesk.LocalServer
                 if (!_db.ContainsKey("catalogs")) _db["catalogs"] = new Dictionary<string, object>();
                 if (!_db.ContainsKey("sequence")) _db["sequence"] = 0;
                 NormalizeOpenTicketsIntegrity();
+
+                if (_pgConnected && string.IsNullOrEmpty(pgJson))
+                {
+                    SaveStateToPostgres(Json.Serialize(_db));
+                }
             }
         }
 
@@ -491,66 +560,117 @@ namespace Tidesk.LocalServer
         {
             lock (DbLock)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(_dbFile));
-                string tmpFile = _dbFile + ".tmp";
-                File.WriteAllText(tmpFile, Json.Serialize(_db), Encoding.UTF8);
-                if (File.Exists(_dbFile)) File.Delete(_dbFile);
-                File.Move(tmpFile, _dbFile);
+                string serialized = Json.Serialize(_db);
+                if (_pgConnected)
+                {
+                    SaveStateToPostgres(serialized);
+                }
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(_dbFile));
+                    string tmpFile = _dbFile + ".tmp";
+                    File.WriteAllText(tmpFile, serialized, Encoding.UTF8);
+                    if (File.Exists(_dbFile)) File.Delete(_dbFile);
+                    File.Move(tmpFile, _dbFile);
+                }
+                catch { }
             }
+        }
+
+        private static string LoadStateFromPostgres()
+        {
+            try
+            {
+                string res = RunPsqlQuery(_psqlPath, _pgUser, _pgPassword, _pgDbName, "-t -A -c \"SELECT state_json::text FROM tidesk_runtime_state WHERE id = 1;\"");
+                return string.IsNullOrWhiteSpace(res) ? null : res.Trim();
+            }
+            catch { return null; }
+        }
+
+        private static void SaveStateToPostgres(string jsonState)
+        {
+            try
+            {
+                string b64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(jsonState));
+                string sql = "INSERT INTO tidesk_runtime_state (id, state_json, updated_at) VALUES (1, convert_from(decode('" + b64 + "', 'base64'), 'UTF8')::jsonb, NOW()) ON CONFLICT (id) DO UPDATE SET state_json = EXCLUDED.state_json, updated_at = NOW();";
+                string tmpSql = Path.Combine(Path.GetTempPath(), "tidesk_save_" + Guid.NewGuid().ToString("N") + ".sql");
+                File.WriteAllText(tmpSql, sql, Encoding.UTF8);
+                RunPsqlCommand(_psqlPath, _pgUser, _pgPassword, _pgDbName, "-f \"" + tmpSql + "\"");
+                try { File.Delete(tmpSql); } catch { }
+            }
+            catch { }
         }
 
         private static bool TryConnectAndInitializePostgres(string pgUser, string pgPass)
         {
             try
             {
-                string psqlPath = @"C:\Program Files\PostgreSQL\18\bin\psql.exe";
-                if (!File.Exists(psqlPath))
-                {
-                    _pgStatusMessage = "Binario psql.exe no encontrado; operando sobre motor relacional local.";
-                    return false;
-                }
-
+                _psqlPath = ResolvePsqlExecutable();
                 var checkPsi = new ProcessStartInfo
                 {
-                    FileName = psqlPath,
-                    Arguments = "-h 127.0.0.1 -p 5432 -U " + pgUser + " -d postgres -c \"SELECT 1;\"",
+                    FileName = _psqlPath,
+                    Arguments = "-h " + _pgHost + " -p " + _pgPort + " -U " + pgUser + " -d " + _pgDbName + " -c \"SELECT 1;\"",
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                     UseShellExecute = false,
                     CreateNoWindow = true
                 };
                 checkPsi.EnvironmentVariables["PGPASSWORD"] = pgPass;
+                if (!string.IsNullOrEmpty(_pgSslMode)) checkPsi.EnvironmentVariables["PGSSLMODE"] = _pgSslMode;
 
+                int checkCode = -1;
                 using (var p = Process.Start(checkPsi))
                 {
-                    p.WaitForExit(5000);
-                    if (p.ExitCode != 0)
-                    {
-                        _pgConnected = false;
-                        _pgStatusMessage = "Credencial rechazada en PostgreSQL 18 (127.0.0.1:5432); verifique la contraseña del usuario " + pgUser + ".";
-                        return false;
-                    }
+                    p.WaitForExit(6000);
+                    checkCode = p.ExitCode;
                 }
 
-                RunPsqlCommand(psqlPath, pgUser, pgPass, "postgres", "-c \"CREATE DATABASE " + _pgDbName + ";\"");
+                if (checkCode != 0)
+                {
+                    // Intentar crear la BD si no existe conectando a postgres
+                    RunPsqlCommand(_psqlPath, pgUser, pgPass, "postgres", "-c \"CREATE DATABASE " + _pgDbName + ";\"");
+                    var recheckPsi = new ProcessStartInfo
+                    {
+                        FileName = _psqlPath,
+                        Arguments = "-h " + _pgHost + " -p " + _pgPort + " -U " + pgUser + " -d " + _pgDbName + " -c \"SELECT 1;\"",
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    };
+                    recheckPsi.EnvironmentVariables["PGPASSWORD"] = pgPass;
+                    if (!string.IsNullOrEmpty(_pgSslMode)) recheckPsi.EnvironmentVariables["PGSSLMODE"] = _pgSslMode;
+                    using (var p2 = Process.Start(recheckPsi))
+                    {
+                        p2.WaitForExit(6000);
+                        if (p2.ExitCode != 0)
+                        {
+                            _pgConnected = false;
+                            _pgStatusMessage = "No se pudo conectar a PostgreSQL (" + _pgHost + ":" + _pgPort + "); operando sobre respaldo local.";
+                            return false;
+                        }
+                    }
+                }
 
                 string schemaSql = Path.Combine(_rootDir, "database", "01_schema_postgresql18.sql");
                 string seedSql = Path.Combine(_rootDir, "database", "02_seed_institutional_undc.sql");
                 string migSql = Path.Combine(_rootDir, "database", "03_migration_6_roles_rbac.sql");
-                if (File.Exists(schemaSql)) RunPsqlCommand(psqlPath, pgUser, pgPass, _pgDbName, "-f \"" + schemaSql + "\"");
-                if (File.Exists(seedSql)) RunPsqlCommand(psqlPath, pgUser, pgPass, _pgDbName, "-f \"" + seedSql + "\"");
-                if (File.Exists(migSql)) RunPsqlCommand(psqlPath, pgUser, pgPass, _pgDbName, "-f \"" + migSql + "\"");
+                if (File.Exists(schemaSql)) RunPsqlCommand(_psqlPath, pgUser, pgPass, _pgDbName, "-f \"" + schemaSql + "\"");
+                if (File.Exists(seedSql)) RunPsqlCommand(_psqlPath, pgUser, pgPass, _pgDbName, "-f \"" + seedSql + "\"");
+                if (File.Exists(migSql)) RunPsqlCommand(_psqlPath, pgUser, pgPass, _pgDbName, "-f \"" + migSql + "\"");
+
+                RunPsqlCommand(_psqlPath, pgUser, pgPass, _pgDbName, "-c \"CREATE TABLE IF NOT EXISTS tidesk_runtime_state (id INT PRIMARY KEY, state_json JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());\"");
 
                 _pgUser = pgUser;
                 _pgPassword = pgPass;
                 _pgConnected = true;
-                _pgStatusMessage = "CONECTADO Y SINCRONIZADO CON POSTGRESQL 18 (127.0.0.1:5432 / BD: " + _pgDbName + ")";
+                _pgStatusMessage = "CONECTADO Y SINCRONIZADO CON POSTGRESQL (" + _pgHost + ":" + _pgPort + " / BD: " + _pgDbName + ")";
                 return true;
             }
             catch (Exception ex)
             {
                 _pgConnected = false;
-                _pgStatusMessage = "Error al conectar con PostgreSQL 18: " + ex.Message;
+                _pgStatusMessage = "Error al conectar con PostgreSQL: " + ex.Message;
                 return false;
             }
         }
@@ -560,16 +680,38 @@ namespace Tidesk.LocalServer
             var psi = new ProcessStartInfo
             {
                 FileName = psqlPath,
-                Arguments = "-h 127.0.0.1 -p 5432 -U " + user + " -d " + dbName + " " + args,
+                Arguments = "-h " + _pgHost + " -p " + _pgPort + " -U " + user + " -d " + dbName + " " + args,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
             psi.EnvironmentVariables["PGPASSWORD"] = pass;
+            if (!string.IsNullOrEmpty(_pgSslMode)) psi.EnvironmentVariables["PGSSLMODE"] = _pgSslMode;
             using (var p = Process.Start(psi))
             {
                 p.WaitForExit(10000);
+            }
+        }
+
+        private static string RunPsqlQuery(string psqlPath, string user, string pass, string dbName, string args)
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = psqlPath,
+                Arguments = "-h " + _pgHost + " -p " + _pgPort + " -U " + user + " -d " + dbName + " " + args,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            psi.EnvironmentVariables["PGPASSWORD"] = pass;
+            if (!string.IsNullOrEmpty(_pgSslMode)) psi.EnvironmentVariables["PGSSLMODE"] = _pgSslMode;
+            using (var p = Process.Start(psi))
+            {
+                string outStr = p.StandardOutput.ReadToEnd();
+                p.WaitForExit(10000);
+                return p.ExitCode == 0 ? outStr : null;
             }
         }
 
